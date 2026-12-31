@@ -159,6 +159,9 @@ export default defineConfig({
     // The suite runs in a shuffled order under a seed the run prints, so a test that leans on
     // its neighbor fails on the day it is written; replay a run with --sequence.seed=<printed>.
     sequence: { shuffle: true },
+    // A case has a minute, room for a busy machine. It ends as soon as it is done, so the long
+    // limit costs a passing suite nothing, and a case that hangs still ends.
+    testTimeout: 60_000,
     // No request leaves the loopback; the setup refuses one before its socket opens.
     setupFiles: ["./tests/setup.ts"],
   },

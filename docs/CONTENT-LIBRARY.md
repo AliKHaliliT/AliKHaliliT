@@ -24,7 +24,7 @@ alphabetically while the films shelf stays newest first.
 
 ## `books`: Reading list
 
-Folder: `src/content/books/`
+Folder: `books/` under `src/content/`
 
 ```yaml
 ---
@@ -41,7 +41,7 @@ Notes / review in Markdown.
 
 ## `media`: Films, series, anime, games
 
-Folder: `src/content/media/`
+Folder: `media/` under `src/content/`
 
 Sorted by `date` descending. `medium` is an open string: film, series, anime,
 and game get their own shelf glyphs and plural shelf headings ("Films",

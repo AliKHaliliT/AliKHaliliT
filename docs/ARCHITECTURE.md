@@ -65,6 +65,7 @@ vita/
 │   ├── audit-docs.mjs          # The docs audit; the gate's Docs command
 │   ├── audit-docs-selftest.mjs # Proves every rule of the audit against a planted defect
 │   ├── cut-edition.mjs         # The edition tool; cuts the tree a public repository receives
+│   ├── save-work.mjs           # The save tool; keeps unfinished work where it outlives the machine
 │   ├── make-icon.mjs           # Renders the pixel-mark to PNG
 │   └── profile-art.mjs         # Draws the profile page's SVG art
 │
@@ -266,10 +267,6 @@ The build reaching into an entity slice is the one deliberate exception to the l
 rule: `meta.ts` and `paletteCss.ts` are dependency-free by design precisely so the Vite
 plugins can read them at build time, before any layer exists.
 
-The rule this system enforces: **no personal strings in source code**. Everything
-owner-specific lives in `src/content/` (markdown, `profile.md`, `site.json`, `palette.json`),
-which is exactly what the companion admin panel produces.
-
 ---
 
 ## Travel hierarchy
@@ -317,14 +314,20 @@ runs. And no request leaves the loopback, `tests/setup.ts` refusing any connecti
 host before its socket opens and a test that must reach a host naming it in the open, because
 an adapter that resolves its credentials from the environment is a working adapter on a
 machine that has them. The suite runs in a shuffled order under a seed the run prints, so a
-test that leans on its neighbor fails on the day it is written.
+test that leans on its neighbor fails on the day it is written. `vite.config.ts` gives a case a
+minute, because a case ends as soon as it is done, so the long limit costs a passing suite
+nothing and a short one fails a sound suite on a busy machine.
 
-The 11 suites here are characterization and unit tests over the record's schema, seed, store,
-shelves, and ordering, the site identity and palette, the portfolio snapshot, and the date,
-skill and text libraries. They contain no module mocking at all, which is what made adopting
-the rule a description of existing practice rather than a migration. The reasoning is recorded
-in [decision 0007, Adopt the style's test contract](decisions/0007-adopt-the-styles-test-contract.md),
-and the rule itself is owned by the style.
+The suites here are characterization and unit tests over the record's labels, schema, seed,
+store, shelves, and ordering, the site identity and palette, the portfolio snapshot, and the
+date, skill and text libraries. The reasoning behind the rules is recorded in
+[decision 0007, Adopt the style's test contract](decisions/0007-adopt-the-styles-test-contract.md),
+and the rules themselves are owned by the style.
+
+The workflow runs the suite as one job a share, beside the check job, through the test runner's
+own `--shard`, and its list holds one share here. A share is added while the slowest test job
+still outlasts the check job and no further, since past that point it buys only its own setup.
+The times come from this repository's own runs, and the record of the change states them.
 
 ## Exemplars
 

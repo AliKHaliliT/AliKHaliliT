@@ -4,7 +4,7 @@ The career ledgers of the record, carved from the content model's door. Field se
 
 ## `experience`: Work history
 
-Folder: `src/content/experience/`
+Folder: `experience/` under `src/content/`
 
 Sorted by `startDate` descending.
 
@@ -30,7 +30,7 @@ tags:
 
 ## `education`: Degrees & formal education
 
-Folder: `src/content/education/`
+Folder: `education/` under `src/content/`
 
 Sorted by `startDate` descending. Certifications from the `courses` type are shown together on `/education` but remain a separate content type.
 
@@ -56,7 +56,7 @@ Thesis, notable coursework, or other notes in Markdown.
 
 ## `awards`: Awards, honors, scholarships, grants
 
-Folder: `src/content/awards/`
+Folder: `awards/` under `src/content/`
 
 Sorted by `date` descending. Grouped by `awardType` on the Awards page.
 
@@ -78,7 +78,7 @@ Short description in Markdown.
 
 ## `publications`: Academic papers, theses, formal articles
 
-Folder: `src/content/publications/`
+Folder: `publications/` under `src/content/`
 
 Distinct from blog posts: externally published, citable, with DOI. Sorted by `year` descending.
 
@@ -101,7 +101,7 @@ Abstract or summary in Markdown.
 
 ## `speaking`: Talks, conference presentations, podcast appearances
 
-Folder: `src/content/speaking/`
+Folder: `speaking/` under `src/content/`
 
 Sorted by `date` descending.
 

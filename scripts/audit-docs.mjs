@@ -78,15 +78,19 @@ const NUMBERED_RECORD_FOLDERS = ["decisions", "inherited"];
 // heading with a kind, a pin, and four labeled parts, expiring on the same horizon as STATE.
 const UPSTREAM_ENTRY = /^### (\d{4}-\d{2}-\d{2}) (.+)$/gm;
 const UPSTREAM_KIND = /^Kind: (improvement|defect)$/m;
-const UPSTREAM_PIN = /^Pin: [0-9a-f]{7,40}$/m;
+const UPSTREAM_PIN = /^Pin: ([0-9a-f]{7,40})$/m;
 const UPSTREAM_PARTS = ["**What it is", "**How the work surfaced it", "**Records checked"];
 const UPSTREAM_WHY = ["**Why it is believed better", "**What was worked around"];
-const UPSTREAM_ALIGNED = /^Aligned to .+ at (`?[0-9a-f]{7,40}`?|the host's own commit)\.?$/m;
+const UPSTREAM_ALIGNED = /^Aligned to .+ at (?:`?(?<pin>[0-9a-f]{7,40})`?|the host's own commit)\.?$/m;
 // The leaks a tool can decide in an entry written to leave the repository: a URL, a web host, an email,
 // a drive path and an absolute path under the usual roots. A name is review's. An email's host ends in a
 // label of letters, as every top-level domain does, so a package written with its version, a name joined
 // to dotted numbers by an at sign, is not read as one.
 const UPSTREAM_ADDRESS = /[a-z][a-z0-9+.-]*:\/\/|\bwww\.|[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}(?![A-Za-z0-9-])|(?<![A-Za-z0-9])[A-Za-z]:[\\/]|(?<![\w./-])\/(?:home|Users|root|mnt|media|Volumes|private|run|srv|opt|var|tmp|etc)\//;
+// What wrote an entry is its writer's own affair, and a tool that signs for its user gives it away. A paragraph
+// that opens as a signature does is one, whatever mark, rule or picture stands before the words. The same words
+// inside a sentence, on a line a paragraph wraps onto or at the head of a list's item are the entry's own.
+const UPSTREAM_SIGNATURE = /\n[ \t]*\n(?![ \t]*[-*+] )[\W_]*((?:generated|created|written|drafted|made|sent|posted|authored|powered) (?:by|with|using|from|via)\b|(?:co-authored|signed-off|assisted)-by:)/i;
 const RAW_PALETTE =
   /\b(?:bg|text|border|ring|fill|stroke|from|via|to)-(?:red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|slate|gray|zinc|neutral|stone)-\d{2,3}\b/;
 const FENCE = /```[^\n]*\n([\s\S]*?)```/g;
@@ -254,17 +258,27 @@ function looksLikePath(token) {
   return existsSync(resolve(ROOT, first));
 }
 
+// A file no tree holds, which git is asked about in place of a folder named with its slash. A path asked with
+// its slash has nothing after the slash, and git takes a blank line of an ignore file that carries carriage
+// returns for a pattern that matches exactly that, so in such a checkout every folder named with its slash
+// read as ignored. A file in the folder has a name after the slash, which a blank line does not match, and a
+// pattern that covers the folder covers the file in it. The name carries no dot, so a pattern for an extension
+// leaves it alone.
+const ASKED_FILE = "asked-of-the-ignore-file-and-never-written";
+
 /**
- * Whether git ignores the path a token names, asked with its trailing slash kept so a directory pattern
- * answers. An ignored path is by declaration not part of the tree, so a living document naming one claims
- * nothing the tree can be held to, whatever happens to exist on the machine the audit runs on. A path git
- * refuses to judge, one beyond a symbolic link, is judged by the nearest ancestor git answers for, because
- * the ignore file that covers the link covers everything reached through it.
+ * Whether git ignores the path a token names, a folder named with its slash being judged by a file in it,
+ * which a pattern for the folder covers and a blank line never does. An ignored path is by declaration not
+ * part of the tree, so a living document naming one claims nothing the tree can be held to, whatever happens
+ * to exist on the machine the audit runs on. A path git refuses to judge, one beyond a symbolic link, is
+ * judged by the nearest ancestor git answers for, because the ignore file that covers the link covers
+ * everything reached through it.
  */
 function ignored(token) {
   let rel = token.replace(/^\.?\//, "");
   while (rel) {
-    const status = spawnSync("git", ["check-ignore", "-q", "--", rel], { cwd: ROOT }).status;
+    const asked = rel.endsWith("/") ? `${rel}${ASKED_FILE}` : rel;
+    const status = spawnSync("git", ["check-ignore", "-q", "--", asked], { cwd: ROOT }).status;
     if (status === 0 || status === 1) return status === 0;
     rel = rel.replace(/\/+$/, "").split("/").slice(0, -1).join("/");
   }
@@ -359,7 +373,16 @@ const daysSince = (date) => (Date.UTC(today.getFullYear(), today.getMonth(), tod
 const basenames = new Set();
 for (const file of walkAll(ROOT)) basenames.add(file.split(/[\\/]/).pop());
 
-for (const rel of LIVING) {
+// Every flat document under docs/ that the list of living documents does not name is a living document all the
+// same, enumerated so that one added there is held without being listed.
+const UNLISTED = existsSync(resolve(ROOT, "docs"))
+  ? readdirSync(resolve(ROOT, "docs"))
+      .filter((entry) => entry.endsWith(".md") && statSync(resolve(ROOT, "docs", entry)).isFile() && !LIVING.includes(`docs/${entry}`))
+      .sort()
+      .map((entry) => `docs/${entry}`)
+  : [];
+
+for (const rel of [...LIVING, ...UNLISTED]) {
   const doc = resolve(ROOT, rel);
   if (!existsSync(doc)) continue;
   const text = readFileSync(doc, "utf-8");
@@ -503,7 +526,8 @@ function checkStateEntries(held) {
 const statePath = resolve(ROOT, "STATE.md");
 if (existsSync(statePath)) {
   const text = readFileSync(statePath, "utf-8").replace(/\r\n/g, "\n");
-  const sections = [...text.matchAll(/^## (.+)$/gm)].map((m) => m[1]);
+  // A heading with no name after its marks is a section all the same, one the schema does not hold.
+  const sections = [...text.matchAll(/^## (.*)$/gm)].map((m) => m[1]);
   if (sections.join(",") !== Object.keys(STATE_SECTIONS).join(",")) {
     problems.push(`STATE.md: sections are [${sections.join(", ")}], not the four the schema fixes`);
   }
@@ -519,7 +543,7 @@ if (existsSync(statePath)) {
 /** The documentation index table alone, because registration means a row there. */
 function indexRows(agents) {
   if (!agents.includes("## Documentation index")) return "";
-  return agents.split("## Documentation index")[1].split("\n## ")[0];
+  return agents.split("## Documentation index").slice(1).join("## Documentation index").split("\n## ")[0];
 }
 
 const docsDir = resolve(ROOT, "docs");
@@ -534,17 +558,6 @@ if (existsSync(docsDir)) {
     }
     if (entry.replace(/-/g, "").replace(/\.md$/, "") !== entry.replace(/-/g, "").replace(/\.md$/, "").toUpperCase()) {
       problems.push(`docs/${entry}: organic documents are UPPERCASE markdown`);
-    }
-    if (!LIVING.includes(`docs/${entry}`) && !UNBUDGETED.has(`docs/${entry}`)) {
-      const words = proseWords(readFileSync(full, "utf-8"));
-      if (words > BUDGET_WORDS) {
-        problems.push(`docs/${entry}: ${words} words of prose against the ${BUDGET_WORDS}-word budget; split by fission`);
-      }
-    }
-    if (!LIVING.includes(`docs/${entry}`)) {
-      const organic = readFileSync(full, "utf-8");
-      checkRecordCitations(`docs/${entry}`, full, organic);
-      adviseDenseParagraphs(`docs/${entry}`, organic);
     }
   }
   for (const folderName of NUMBERED_RECORD_FOLDERS) {
@@ -593,6 +606,122 @@ if (existsSync(docsDir)) {
   }
 }
 
+// The commit an upstream file is aligned to, empty where its line names none, as an arrow aligned at its host's own commit does.
+function alignedPin(text) {
+  return UPSTREAM_ALIGNED.exec(text)?.groups?.pin ?? "";
+}
+
+// Whether two abbreviations can name one commit, the shorter being the start of the longer, as an empty one is of any.
+function sameCommit(one, other) {
+  return one.startsWith(other) || other.startsWith(one);
+}
+
+// This sentence dates the alignment rule's arrival in the tree's own history, as the scopes above date theirs, so a
+// project is held from the commit that brought it the rule and never for a day before it.
+const ALIGNMENT_SCOPE = "an alignment held to a record of the project's own, to the horizon and to the files the style carries verbatim";
+// The entry of the state file's Deferred section that postpones a re-alignment, which names the commit and gives a reason.
+const POSTPONED = /^- Re-alignment past `?(?<pin>[0-9a-f]{7,40})`? is postponed, because \w/;
+// A row of the guide's index that marks its document as one the style carries verbatim, and what else a project
+// carries so, the audit with its selftest, the edition tool, the save tool and the folder of the style's records.
+const FROZEN_ROW = /^\| \[[^\]]+\]\((?<path>[^)]+)\) \|.*Frozen; do not edit\./gm;
+const FROZEN_TOOLS = ["scripts/audit-docs.mjs", "scripts/audit-docs-selftest.mjs", "scripts/cut-edition.mjs", "scripts/save-work.mjs", "docs/inherited"];
+// The words of the findings, which the proof of the rule reads back.
+const UNRECORDED = "no record under docs/decisions/ names that commit; an adoption or a re-alignment is written as a record of the project's own that names the commit it aligned to";
+const DRIFTED = "a file the style carries verbatim changes only when the project re-aligns";
+const REALIGNING = "a re-alignment names its new template commit on the first line of docs/UPSTREAM.md in the same change, so if this change is a re-alignment, name the commit there, and if it is not,";
+const CARRY = "carry it as an open entry in docs/UPSTREAM.md that names the file, until a re-alignment resolves it";
+const OVERDUE = "re-align to the template, or postpone in writing with an entry under Deferred in STATE.md that opens";
+const ANSWERED = "a postponement names the commit the project is aligned to, so delete the entry where a re-alignment has answered it, or name the aligned commit in it";
+const UPSTREAMLESS = "missing, while this project's last commit carries the style's records under docs/inherited/; a project built from a style keeps its upstream file, whose first line names the commit it is aligned to, so put the file back with git checkout <commit> -- docs/UPSTREAM.md, where <commit> is the newest that git log --diff-filter=AM -- docs/UPSTREAM.md lists";
+
+// The commit in which the aligned commit first stood on the upstream file's aligned line, whatever its spelling there, or null while no commit holds it.
+function alignedSince(pin) {
+  return git("log", "--reverse", "--format=%H", "-G", `^Aligned to .* at \`*${pin.slice(0, 7)}`, "--", "docs/UPSTREAM.md").split(/\s+/).filter(Boolean)[0] ?? null;
+}
+
+// The commit an alignment is held from, the one that brought the aligned commit or the one that brought this rule, whichever is later, or null while history holds one of them not yet.
+function alignmentBase(pin) {
+  const born = pin ? alignedSince(pin) : null;
+  const binding = firstCommit(ALIGNMENT_SCOPE, "scripts/audit-docs.mjs");
+  if (born === null || binding === null) return null;
+  return isBefore(born, binding) ? binding : born;
+}
+
+// Whether a state file's Deferred section postpones the re-alignment past a commit, in the form the rule gives and with a reason.
+function postpones(text, pin) {
+  let section = "";
+  for (const raw of text.split(/\r?\n/)) {
+    if (raw.startsWith("## ")) section = raw.slice(3).trim();
+    else if (section === "Deferred" && sameCommit(POSTPONED.exec(raw)?.groups.pin ?? "no commit", pin)) return true;
+  }
+  return false;
+}
+
+// A record of the project's own names the commit the project is aligned to, so no alignment is made or moved without one.
+function checkAlignmentRecord(pin) {
+  const decisions = join(ROOT, "docs", "decisions");
+  const records = existsSync(decisions) ? readdirSync(decisions).filter((name) => name.endsWith(".md")) : [];
+  if (!records.some((name) => readFileSync(join(decisions, name), "utf-8").includes(pin.slice(0, 7)))) problems.push(`docs/UPSTREAM.md: aligned at ${pin}, and ${UNRECORDED}`);
+}
+
+// The files the style carries verbatim stand as the alignment left them, each document the guide's index marked frozen at that commit, beside the audit, its selftest, the edition tool, the save tool and the inherited folder, but for a change an open entry of the upstream file names, which is how a project carries a repair its template has not landed.
+function checkAlignmentFreeze(base) {
+  const frozen = [...git("show", `${base}:./${GUIDE}`).matchAll(FROZEN_ROW)].map((row) => row.groups.path);
+  const carried = readFileSync(join(ROOT, "docs", "UPSTREAM.md"), "utf-8").split("## Open").slice(1).join("## Open");
+  const held = `this project's commit ${base.slice(0, 12)}, from which its alignment is held; ${DRIFTED}, and ${REALIGNING}`;
+  for (const row of git("diff", "--relative", "--no-renames", "--name-status", base, "--", ...frozen, ...FROZEN_TOOLS).split("\n")) {
+    const [status, path] = row.split("\t");
+    if (!path || carried.includes(path)) continue;
+    if (status === "A") problems.push(`${path}: was not there at ${held} remove the file, or ${CARRY}`);
+    else problems.push(`${path}: differs from what it was at ${held} put the file back with git checkout ${base.slice(0, 12)} -- ${path}, or ${CARRY}`);
+  }
+}
+
+// Past the horizon a project re-aligns, or its state file postpones the re-alignment in writing; the age is read from history, where no hand can re-date it.
+function checkAlignmentAge(pin, base) {
+  const statePath = join(ROOT, "STATE.md");
+  const age = daysSince(commitDate(base));
+  if (age <= HORIZON_DAYS || (existsSync(statePath) && postpones(readFileSync(statePath, "utf-8"), pin))) return;
+  problems.push(`docs/UPSTREAM.md: aligned at ${pin} for ${age} days, past the ${HORIZON_DAYS}-day horizon; ${OVERDUE} "- Re-alignment past \`${pin}\` is postponed, because" and goes on to the reason, closing with the date as every entry does`);
+}
+
+// Each line of a state file that postpones a re-alignment past another commit than the aligned one, by its number and the commit it names.
+function stalePostponements(text, pin) {
+  return text.split(/\r?\n/).map((raw, index) => [index + 1, POSTPONED.exec(raw)?.groups.pin]).filter(([, named]) => named !== undefined && !sameCommit(named, pin));
+}
+
+// A postponement names the commit the project is aligned to, so one a re-alignment has answered does not outlive it.
+function checkAlignmentPostponed(pin) {
+  const statePath = join(ROOT, "STATE.md");
+  if (!existsSync(statePath)) return;
+  for (const [number, named] of stalePostponements(readFileSync(statePath, "utf-8"), pin)) problems.push(`STATE.md:${number}: postpones the re-alignment past ${named}, and the project is aligned at ${pin}; ${ANSWERED}`);
+}
+
+// A project whose last commit carries its style's records carries the upstream file too, so no hold on its alignment is dropped by deleting the file that states it.
+function checkUpstreamKept() {
+  if (!existsSync(join(ROOT, "docs", "UPSTREAM.md")) && git("ls-tree", "-r", "--name-only", "HEAD", "--", "docs/inherited").trim()) problems.push(`docs/UPSTREAM.md: ${UPSTREAMLESS}`);
+}
+
+// An aligned project is held to its alignment from the commit that made it, by a record of its own that names the commit, by the files the style carries verbatim standing as that commit left them, by the horizon, and by a postponement that names no other commit.
+function checkAlignment(pin) {
+  const base = alignmentBase(pin);
+  if (base === null) return;
+  checkAlignmentRecord(pin);
+  checkAlignmentFreeze(base);
+  checkAlignmentAge(pin, base);
+  checkAlignmentPostponed(pin);
+}
+
+// What an upstream entry gives away that a tool can decide, an address in its title or its text and a paragraph that opens by saying what wrote it.
+function entryLeaks(title, chunk) {
+  const leaks = [];
+  const hit = UPSTREAM_ADDRESS.exec(`${title}\n${chunk}`);
+  if (hit) leaks.push(`carries ${JSON.stringify(hit[0])}, an address, a URL, an email or an absolute path; an entry names none, because it is written to leave the repository`);
+  const signed = UPSTREAM_SIGNATURE.exec(chunk);
+  if (signed) leaks.push(`opens a paragraph with ${JSON.stringify(signed[1])}, which says what wrote it; an entry says nothing of that, because whoever helps the style owes it no account of how they work`);
+  return leaks;
+}
+
 // The upstream file's schema and horizon, where a project carries one.
 function checkUpstream() {
   const path = join(ROOT, "docs", "UPSTREAM.md");
@@ -605,7 +734,7 @@ function checkUpstream() {
     problems.push("docs/UPSTREAM.md: no ## Open section");
     return;
   }
-  const body = text.split("## Open")[1];
+  const body = text.split("## Open").slice(1).join("## Open");
   const entries = [...body.matchAll(UPSTREAM_ENTRY)];
   if (entries.length === 0 && !body.includes("Nothing open.")) {
     problems.push("docs/UPSTREAM.md: Open holds entries or the words Nothing open.");
@@ -613,22 +742,29 @@ function checkUpstream() {
   if (entries.length > 0 && body.includes("Nothing open.")) {
     problems.push("docs/UPSTREAM.md: says Nothing open. beside open entries");
   }
+  const filePin = alignedPin(text);
+  checkAlignment(filePin);
   entries.forEach((entry, index) => {
     const end = index + 1 < entries.length ? entries[index + 1].index : body.length;
     const chunk = body.slice(entry.index + entry[0].length, end);
     const label = `docs/UPSTREAM.md: entry ${entry[1]} ${entry[2].slice(0, 40)}`;
     if (!UPSTREAM_KIND.test(chunk)) problems.push(`${label}: no Kind line reading improvement or defect`);
-    if (!UPSTREAM_PIN.test(chunk)) problems.push(`${label}: no Pin line naming the template commit`);
+    const pinned = UPSTREAM_PIN.exec(chunk);
+    if (!pinned) {
+      problems.push(`${label}: no Pin line naming the template commit`);
+    } else if (!sameCommit(pinned[1], filePin)) {
+      problems.push(
+        `${label}: pinned at ${pinned[1]} while the file is aligned at ${filePin}; delete the entry if the template now carries ` +
+          `or refuses it, or re-verify it against ${filePin} and set its Pin line to that commit`,
+      );
+    }
     for (const part of UPSTREAM_PARTS) {
       if (!chunk.includes(part)) problems.push(`${label}: part ${part}** missing`);
     }
     if (!UPSTREAM_WHY.some((why) => chunk.includes(why))) {
       problems.push(`${label}: neither Why it is believed better nor What was worked around`);
     }
-    const hit = UPSTREAM_ADDRESS.exec(`${entry[2]}\n${chunk}`);
-    if (hit) {
-      problems.push(`${label}: carries ${JSON.stringify(hit[0])}, an address, a URL, an email or an absolute path; an entry names none, because it is written to leave the repository`);
-    }
+    for (const leak of entryLeaks(entry[2], chunk)) problems.push(`${label}: ${leak}`);
     const age = daysSince(new Date(`${entry[1]}T00:00:00`));
     if (age > HORIZON_DAYS) {
       problems.push(
@@ -677,6 +813,7 @@ function checkRecordNames() {
 }
 
 checkRecordNames();
+checkUpstreamKept();
 checkUpstream();
 
 // Whether the upstream file aligns this tree at the host's own commit, as an arrow carried inside
@@ -884,6 +1021,32 @@ function checkInvisible() {
 }
 checkInvisible();
 
+// A tracked text file is UTF-8, because every check reads a file's text as UTF-8 and a byte outside it reaches each
+// reader as something its writer never wrote; a generated file is kept as written. The words are the finding's own.
+const FOREIGN_BYTE = "holds a byte that is no UTF-8; a tracked text file is UTF-8, so save the file again as UTF-8, or declare it linguist-generated in .gitattributes where a machine wrote it and the tree keeps it as written";
+
+/** The line of the first byte outside UTF-8 in a file's bytes, or zero when every byte is UTF-8. */
+function foreignLine(bytes) {
+  const again = Buffer.from(bytes.toString("utf-8"), "utf-8");
+  if (again.equals(bytes)) return 0;
+  let at = 0;
+  while (at < bytes.length && bytes[at] === again[at]) at += 1;
+  return bytes.subarray(0, at).filter((byte) => byte === 10).length + 1;
+}
+
+function checkEncoding() {
+  const declared = declaredGenerated();
+  for (const rel of ownFiles()) {
+    const path = join(ROOT, rel);
+    if (rel.startsWith("docs/inherited/") || declared.has(rel) || !existsSync(path) || statSync(path).isDirectory()) continue;
+    const bytes = readFileSync(path);
+    if (bytes.includes(0)) continue;
+    const line = foreignLine(bytes);
+    if (line > 0) problems.push(`${rel}:${line}: ${FOREIGN_BYTE}`);
+  }
+}
+checkEncoding();
+
 // Every relative link in a record of the project's own resolves; the inherited folder is checked where it was written.
 function checkRecordLinks() {
   const docsRoot = join(ROOT, "docs");
@@ -1054,9 +1217,38 @@ function adviseSpelling() {
     }
   }
 }
-// Every project kept inside this one carries a docs audit of its own, so a file the prose checks leave alone is one another audit reads.
+// A workflow's comment, from a number sign at the line's start or after a space to the line's end, which names
+// nothing a runner reads, and the words of the finding for a folder no workflow names.
+const WORKFLOW_COMMENT = /(?:^|\s)#.*$/;
+const UNNAMED = "no workflow at the repository's root names this folder by its whole path outside a comment";
+
+/** The text of every workflow in the folder at a repository's top, the one place a hosted runner reads them, in name order. */
+function workflowTexts(top) {
+  const folder = join(top, ".github", "workflows");
+  if (!existsSync(folder) || !statSync(folder).isDirectory()) return [];
+  return readdirSync(folder)
+    .filter((name) => /\.ya?ml$/.test(name) && statSync(join(folder, name)).isFile())
+    .sort()
+    .map((name) => readFileSync(join(folder, name), "utf-8"));
+}
+
+/** Whether a workflow names a folder outside a comment, as a whole path and never as a piece of a longer name. */
+function namesFolder(workflow, folder) {
+  const named = new RegExp(`(?<![\\w.-])${folder.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w.-])`);
+  return workflow.split(/\r?\n/).some((line) => named.test(line.replace(WORKFLOW_COMMENT, "")));
+}
+
+/** The folders no workflow at the repository's top names, each a project whose gate then runs nowhere. */
+function unnamedFolders(folders) {
+  const top = git("rev-parse", "--show-toplevel").trim();
+  const workflows = folders.length > 0 && top ? workflowTexts(top) : [];
+  return folders.filter((folder) => !workflows.some((workflow) => namesFolder(workflow, folder)));
+}
+
+// Every project kept inside this one carries a docs audit of its own and is named by a workflow of the repository, so its files are read and its gate runs somewhere.
 function checkNested() {
   const tracked = new Set(trackedFiles());
+  for (const root of unnamedFolders(nestedRoots())) problems.push(`${root}/: ${UNNAMED}, so the gate of the project kept in it runs nowhere; add steps to a workflow at the repository's root that run its guide's commands in this folder`);
   for (const root of nestedRoots()) {
     if (!NESTED_AUDITS.some((audit) => tracked.has(`${root}/${audit}`))) problems.push(`${root}/: carries a guide of its own and no docs audit, so no audit reads it; adopt a style in the folder, whose audit comes with it, or remove the guide, which returns the folder to this project`);
   }
@@ -1112,7 +1304,7 @@ const WORKFLOW_FOLDERS = [".github/workflows", "edition/overlay/.github/workflow
 function workflowFiles() {
   return WORKFLOW_FOLDERS.map((name) => join(ROOT, name))
     .filter((folder) => existsSync(folder) && statSync(folder).isDirectory())
-    .flatMap((folder) => readdirSync(folder).filter((name) => /\.ya?ml$/.test(name)).sort().map((name) => join(folder, name)));
+    .flatMap((folder) => readdirSync(folder).filter((name) => /\.ya?ml$/.test(name) && statSync(join(folder, name)).isFile()).sort().map((name) => join(folder, name)));
 }
 
 // Every action a workflow uses from another repository is pinned to a commit, with its version named beside it.
@@ -1196,11 +1388,13 @@ if (existsSync(archPath)) {
 // so it fails rather than quietly checking less.
 // Every subfolder of docs/ is a record folder, so the diff is read over docs/ and only files
 // below a subfolder count; the flat living documents at the top change freely.
-// The record a diff header names, or nothing when the file is a flat living document at the top of docs/.
+// The record a diff header names, or nothing when the file is a flat living document at the top of docs/. Every
+// diff read here is asked over this tree's own docs folder, so what stands after that folder's place in the
+// repository is the path below it, and a folder above it whose name ends alike is never taken for it.
 function recordOf(header) {
   const path = header.slice(6);
-  const below = path.includes("docs/") ? path.split("docs/")[1] : "";
-  return below.includes("/") ? path : "";
+  const home = `${git("rev-parse", "--show-prefix").trim()}docs/`;
+  return path.slice(home.length).includes("/") ? path : "";
 }
 
 // Every hunk that changes a record, as the record's path with its removed and its added lines, a
@@ -1297,7 +1491,7 @@ const pkg = join(ROOT, "package.json");
 if (existsSync(pkg)) {
   const floor = JSON.parse(readFileSync(pkg, "utf-8")).engines?.node?.match(/>=\s*(\d+(?:\.\d+)*)/)?.[1];
   if (floor) {
-    for (const rel of LIVING) {
+    for (const rel of [...LIVING, ...UNLISTED]) {
       const path = join(ROOT, rel);
       if (!existsSync(path)) continue;
       const text = readFileSync(path, "utf-8");
@@ -1374,7 +1568,10 @@ if (advice.length > 0) {
 for (const problem of problems) console.log(problem);
 if (problems.length > 0) {
   console.log(`\n${problems.length} problem(s). The tree disagrees with its own conventions.`);
-  process.exit(1);
+  // The status is set and the run left to end by itself, since an exit called here cuts short whatever a pipe has
+  // not yet taken of the lines above.
+  process.exitCode = 1;
+} else {
+  const unread = nestedRoots().map((root) => `${root}/ not read, a project of its own under its own audit`).join("; ");
+  console.log(unread ? `The tree agrees with its own conventions (${unread}).` : "The tree agrees with its own conventions.");
 }
-const unread = nestedRoots().map((root) => `${root}/ not read, a project of its own under its own audit`).join("; ");
-console.log(unread ? `The tree agrees with its own conventions (${unread}).` : "The tree agrees with its own conventions.");

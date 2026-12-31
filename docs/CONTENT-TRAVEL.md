@@ -4,7 +4,7 @@ The travel ledgers of the record, carved from the content model's door. Field se
 
 ## `trips`: City-level travel entries
 
-Folder: `src/content/travel/cities/`
+Folder: `travel/cities/` under `src/content/`
 
 ```yaml
 ---
@@ -21,7 +21,7 @@ Travel notes in Markdown.
 
 ## `countries`: Country-level travel entries
 
-Folder: `src/content/travel/countries/`
+Folder: `travel/countries/` under `src/content/`
 
 ```yaml
 ---

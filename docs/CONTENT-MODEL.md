@@ -2,7 +2,7 @@
 
 All types are defined once, in `src/entities/record/model.ts` (the companion admin panel and resume builder keep their own copies; this file is the site's authority). Everything entering the record is validated at the door by `src/entities/record/schema.ts`, and the record suites under `tests/src/entities/record` pin parsing, sorting, and the door's behavior.
 
-The field schema of every type lives in its subject file:
+The field schema of every type lives in its subject file, which names the type's folder by its own name, as a folder under `src/content/`, because a deployment keeps no folder for a collection it leaves empty:
 
 | Ledgers | Types | Schemas |
 | --- | --- | --- |
@@ -64,10 +64,10 @@ one. The rules:
   alphabetically by default. Chronological order sorts whatever carries the
   type's date field newest first and lets undated entries close the list
   alphabetically.
-- The optional seed `src/content/settings/ordering.json` overrides the default
-  per section, mapping a content type, or a library shelf as `media/<slug>`, to
-  `"alphabetical"` or `"chronological"`. An absent or broken file means the
-  defaults.
+- The optional seed `settings/ordering.json` under `src/content/` overrides the
+  default per section, mapping a content type, or a library shelf as
+  `media/<slug>`, to `"alphabetical"` or `"chronological"`. An absent or broken
+  file means the defaults.
 - A grouped page, projects by year or garden by kind, groups over the ordered
   list, so pins and policies act within groups rather than across them.
 - The travel atlas orders itself hierarchically, so `trips` and `countries`

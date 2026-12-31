@@ -14,6 +14,8 @@
     "docs:selftest": "node scripts/audit-docs-selftest.mjs",
     "edition": "node scripts/cut-edition.mjs",
     "edition:selftest": "node scripts/cut-edition.mjs --selftest",
+    "save": "node scripts/save-work.mjs",
+    "save:selftest": "node scripts/save-work.mjs --selftest",
     "typecheck": "tsc -b",
     "test": "vitest run",
     "preview": "vite preview",

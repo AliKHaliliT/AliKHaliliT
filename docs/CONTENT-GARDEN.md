@@ -4,7 +4,7 @@ The garden and writing ledgers of the record, carved from the content model's do
 
 ## `projects`: Portfolio projects
 
-Folder: `src/content/projects/`
+Folder: `projects/` under `src/content/`
 
 ```yaml
 ---
@@ -26,7 +26,7 @@ Project description in Markdown.
 
 ## `posts`: Digital garden notes
 
-Folder: `src/content/garden/`
+Folder: `garden/` under `src/content/`
 
 Note: the frontmatter field `type` maps to `postType` in the interface to avoid collision with the content `type` field.
 
@@ -46,7 +46,7 @@ Note body in Markdown.
 
 ## `blog`: Long-form articles
 
-Folder: `src/content/blog/`
+Folder: `blog/` under `src/content/`
 
 Sorted by `date` descending.
 
@@ -73,7 +73,7 @@ Full article body in Markdown.
 
 ## `updates`: Microblog / feed
 
-Folder: `src/content/updates/`
+Folder: `updates/` under `src/content/`
 
 Sorted by `date` descending.
 
@@ -91,7 +91,7 @@ Short update body in Markdown.
 
 ## `courses`: Certifications & courses
 
-Folder: `src/content/courses/`
+Folder: `courses/` under `src/content/`
 
 Displayed on the `/education` page under "Courses & Continued Learning" alongside formal degrees. No dedicated route.
 

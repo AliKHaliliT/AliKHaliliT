@@ -16,7 +16,7 @@
  */
 
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, posix, relative, resolve, sep } from "node:path";
@@ -33,8 +33,8 @@ const TIERS = ["snapshot", "hand-made", "bare"];
 
 /**
  * What the style has a project keep, withheld from every tier below the snapshot: the guide and
- * the state, the documents and the records, the audits and this tool, the word list the spelling
- * advisory reads, and the workflow that runs the style's gate. A project names its own
+ * the state, the documents and the records, the audits, this tool and the save tool, the word list
+ * the spelling advisory reads, and the workflow that runs the style's gate. A project names its own
  * withholdings in the list below, one path to a line.
  */
 const STYLE_FILES = ["AGENTS.md", "STATE.md", ".codespellignore", ".github/workflows/ci.yml"];
@@ -46,6 +46,8 @@ const STYLE_TOOLS = [
   "scripts/audit-docs.mjs",
   "scripts/audit-docs-selftest.mjs",
   "scripts/cut-edition.mjs",
+  "scripts/save_work.py",
+  "scripts/save-work.mjs",
 ];
 const WITHHELD_LIST = "edition/withheld.txt";
 /** Files the public receives in another form than the workshop keeps, laid over the hand-made tier at the same path. */
@@ -78,6 +80,14 @@ const PATH_LIMIT = process.platform === "win32" ? 248 : 4000;
 /** Kinds that hold no comment by their nature, left out of the list of what a bare cut carried as written. */
 const PLAIN = [".md", ".json", ".lock", ".svg"];
 const TERMS = ["LICENSE", "COPYING", "NOTICE", "README"];
+/**
+ * What git keeps of a path that is more than a plain file, by the mode it writes: a file that may
+ * be run, a symbolic link, whose bytes are the path it leads to, and a submodule, which is a
+ * commit of another repository and no file of this one.
+ */
+const RUNS = "100755";
+const LEADS = "120000";
+const SUBMODULE = "160000";
 
 /** The compiler this project installs, which reads a script for its comments; without it no strip of a script proves itself, and a script goes out as written. */
 function compiler() {
@@ -98,9 +108,19 @@ function git(args, input) {
   }
 }
 
-/** Every tracked path of this project, posix and relative to its root. */
+/** The paths an index holds, read from what git says of them, each with the mode git keeps for it and the name of its object. */
+function entriesOf(said) {
+  return new Map(
+    said.split("\0").filter(Boolean).map((entry) => {
+      const [mode, name] = entry.split(" ", 2);
+      return [entry.slice(entry.indexOf("\t") + 1), { mode, name }];
+    }),
+  );
+}
+
+/** Every tracked path of this project, posix and relative to its root, with the mode git keeps for it and the name of its object. */
 function tracked() {
-  return git(["ls-files", "-z"]).toString("utf-8").split("\0").filter(Boolean);
+  return entriesOf(git(["ls-files", "--stage", "-z"]).toString("utf-8"));
 }
 
 /** The committed bytes of each path, read from the last commit in one call, so a cut never depends on how a checkout ends its lines. */
@@ -113,9 +133,10 @@ function blobs(paths) {
     if (lineEnd < 0) break;
     const header = out.subarray(at, lineEnd).toString("utf-8").split(" ");
     at = lineEnd + 1;
-    if (header.length !== 3 || header[1] !== "blob") continue;
+    if (header.length !== 3) continue;
     const size = Number(header[2]);
-    found.set(path, out.subarray(at, at + size));
+    // An object that is no file, as a submodule's commit is where this repository holds it, is read past.
+    if (header[1] === "blob") found.set(path, out.subarray(at, at + size));
     at += size + 1;
   }
   return found;
@@ -663,7 +684,10 @@ function laidOverlay(cut, paths) {
 
 /** The edition whole, in memory: what the tier keeps, each nested project by its own tool, the documents rewritten, the sources stripped where the tier or the version asks, and the overlay on top. */
 function assemble(cut) {
-  const paths = tracked();
+  cut.kinds = tracked();
+  const paths = [...cut.kinds.keys()];
+  // The bytes of a symbolic link are the path it leads to and no text of the project's, so nothing here rewrites them.
+  cut.foreign = new Set(paths.filter((path) => cut.kinds.get(path).mode === LEADS));
   if (cut.tier === "snapshot") {
     cut.edition = blobs(paths);
     return;
@@ -685,6 +709,35 @@ function assemble(cut) {
   if (!cut.nested && !cut.edition.has("LICENSE")) {
     cut.advice.push("no LICENSE at the edition's root; a public repository states its terms, and that file is the owner's to add");
   }
+}
+
+/** The files an overlay laid, this project's and those of every project kept inside it, each by the path it was laid at and the path it was taken from. */
+function laidFrom(cut) {
+  const paths = [...cut.kinds.keys()];
+  const homes = ["", ...paths.filter((path) => path.endsWith("/AGENTS.md")).map((path) => path.slice(0, -"AGENTS.md".length))];
+  const overlays = homes.map((home) => [home, `${home}${OVERLAY}`]);
+  return new Map(overlays.flatMap(([home, overlay]) => paths.filter((path) => path.startsWith(overlay)).map((path) => [`${home}${path.slice(overlay.length)}`, path])));
+}
+
+/** Below the snapshot, every symbolic link of the edition that leads to nothing in it, each a problem, since a path withheld leaves one that leads nowhere. */
+function checkLinks(cut) {
+  const present = new Set(cut.edition.keys());
+  for (const [path, { mode }] of cut.kinds) {
+    if (mode !== LEADS) continue;
+    const to = cut.edition.get(path).toString("utf-8");
+    const aimed = posix.isAbsolute(to) ? to : posix.join(posix.dirname(path), to).replace(/\/$/, "");
+    if (aimed !== "." && !among(present, aimed)) cut.problems.push(`${path}: a symbolic link to ${to}, which is not in the edition; withhold it, or keep a file in its place`);
+  }
+}
+
+/** Every file of the edition with the kind git keeps for the file it came from, the overlay's where the overlay laid it. A symbolic link that leads to nothing in the edition refuses the cut, except in a snapshot, which carries one as it stands, and a submodule is named as left out. */
+function giveKinds(cut) {
+  const laid = cut.tier === "hand-made" ? laidFrom(cut) : new Map();
+  for (const [path, { mode }] of cut.kinds) {
+    if (mode === SUBMODULE && !cut.withheld.includes(path)) cut.notes.push(`${path}: a submodule, left out, since an edition carries the files of this repository and no other repository`);
+  }
+  cut.kinds = new Map([...cut.edition.keys()].map((path) => [path, cut.kinds.get(laid.get(path) ?? path)]));
+  if (cut.tier !== "snapshot") checkLinks(cut);
 }
 
 /** A folder as the filesystem holds it, every link on the way to it followed. The system's own answer comes first, since it alone undoes a short name, then each link read in turn, and where neither answers the path stands as written. */
@@ -733,12 +786,49 @@ function overlong(destination, paths, limit = PATH_LIMIT) {
   return `under this destination ${longest} would run to ${length} characters, past the ${limit} this system is sure to write; cut into a folder with a shorter path`;
 }
 
-/** The edition written out, or the reason the system gave for stopping partway. */
+/** A file's mode with the mark that it may be run, given to whoever may read it, as git gives it. */
+function runnable(mode) {
+  return mode | ((mode & 0o444) >> 2);
+}
+
+/** Whether a file just written took the mark that it may be run. A system may refuse the mark or drop it without a word, and a folder shared from another system may show it on every file, where it says nothing of this one. */
+function marked(target, mark = chmodSync) {
+  const before = statSync(target).mode;
+  try {
+    mark(target, runnable(before));
+  } catch {
+    return false;
+  }
+  return (before & 0o100) === 0 && (statSync(target).mode & 0o100) !== 0;
+}
+
+/** Whether a symbolic link now stands at a path. Windows asks a privilege for one, and git keeps a plain file in its place there, so none is made. */
+function madeLink(target, to, system = process.platform) {
+  if (system === "win32") return false;
+  try {
+    symlinkSync(to, target);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** One file of the edition written to its place, and where this system does not keep its kind, the command that sets it in the edition's repository. */
+function placed(cut, path, target) {
+  const { mode, name } = cut.kinds.get(path) ?? {};
+  if (mode === LEADS && madeLink(target, cut.edition.get(path))) return "";
+  writeFileSync(target, cut.edition.get(path));
+  if (mode === LEADS) return `git update-index --cacheinfo "${mode},${name},${path}"`;
+  return mode === RUNS && !marked(target) ? `git update-index --chmod=+x "${path}"` : "";
+}
+
+/** The edition written out with the commands it leaves to run, or the reason the system gave for stopping partway. */
 function written(cut, destination) {
   try {
-    for (const [path, data] of cut.edition) {
+    for (const path of cut.edition.keys()) {
       mkdirSync(dirname(join(destination, path)), { recursive: true });
-      writeFileSync(join(destination, path), data);
+      const command = placed(cut, path, join(destination, path));
+      if (command !== "") cut.commands.push(command);
     }
     return "";
   } catch (error) {
@@ -746,7 +836,7 @@ function written(cut, destination) {
   }
 }
 
-/** What a cut did, in the order a reader checks it: what was asked and from which commit, what was written, what was changed on the way, and what is advised. */
+/** What a cut did, in the order a reader checks it: what was asked and from which commit, what was written, what was changed on the way, what is advised, and what is left to run once the edition's files are added to its repository. */
 function report(cut, destination) {
   const version = cut.tier === "snapshot" ? "" : cut.silent ? ", silent," : ", attributed,";
   const commit = git(["rev-parse", "--short=12", "HEAD"]).toString("utf-8").trim();
@@ -757,6 +847,10 @@ function report(cut, destination) {
     console.log(`advisory, ${cut.advice.length} item(s), decides nothing and gates nothing:`);
     for (const item of cut.advice) console.log(`  ${item}`);
   }
+  if (cut.commands.length > 0) {
+    console.log(`${cut.commands.length} file(s) may be run or are symbolic links, and this system keeps them as plain files; at the edition's root, after its files are added to its repository and before the commit, run:`);
+    for (const command of cut.commands) console.log(`  ${command}`);
+  }
 }
 
 /** One cut, written only when it is whole and has no problem to report. */
@@ -766,8 +860,11 @@ function run(tier, destination, silent, nested) {
     console.log(stop);
     return 1;
   }
-  const cut = { tier, silent, nested, edition: new Map(), withheld: [], foreign: new Set(), notes: [], advice: [], problems: [] };
+  const cut = { tier, silent, nested, edition: new Map(), withheld: [], foreign: new Set(), kinds: new Map(), notes: [], advice: [], problems: [], commands: [] };
   assemble(cut);
+  // The outermost cut gives every file its kind, so a nested one hands its files over plain.
+  if (nested) cut.kinds = new Map();
+  else giveKinds(cut);
   const unwritable = overlong(destination, [...cut.edition.keys()]);
   if (unwritable !== "") cut.problems.push(unwritable);
   if (cut.problems.length > 0) {
@@ -802,7 +899,8 @@ function main() {
  * The selftest's project, small enough to read whole: a README by the schema with the sentence
  * that names the family, a configuration and a module whose comments name the style in one block
  * and not in another, a workflow the style runs and the plain one the public receives, a path the
- * project withholds, and a project nested inside with its own guide.
+ * project withholds, a project nested inside with its own guide, and files that may be run and
+ * symbolic links in both, some laid by an overlay and some leading out of the inner project.
  */
 const FIXTURE_README = [
   "# Sample",
@@ -893,10 +991,17 @@ const FIXTURE = {
   "edition/withheld.txt": "# what this project keeps back\nnotes/\n",
   "edition/overlay/.github/workflows/ci.yml": "name: plain\n",
   "notes/private.txt": "kept back\n",
+  "start.sh": "#!/bin/sh\necho started\n",
+  "serve.sh": "#!/bin/sh\necho served from the workshop\n",
+  "edition/overlay/serve.sh": "#!/bin/sh\necho served to the public\n",
   "scripts/audit-docs.mjs": "export const VALUE = 1;\n",
-  "package.json": '{\n  "name": "sample",\n  "scripts": {\n    "build": "vite build",\n    "docs": "node scripts/audit-docs.mjs"\n  }\n}\n',
+  "scripts/save-work.mjs": "export const VALUE = 1;\n",
+  "package.json": '{\n  "name": "sample",\n  "scripts": {\n    "build": "vite build",\n    "docs": "node scripts/audit-docs.mjs",\n    "save": "node scripts/save-work.mjs"\n  }\n}\n',
   "eslint.config.js": FIXTURE_CONFIG,
   "src/sample.ts": FIXTURE_MODULE,
+  "part.ts": "src//sample.ts",
+  "src/NOTES.md": "# Notes\n\n[The manifest](../package.json), [the module](../src/sample.ts), [the root](..), [the top](#notes), [a page](https://example.invalid/a), [a letter](mailto:a@example.invalid), [a root](/a) and [the guide](../AGENTS.md).\n",
+  "src/sample-more/start.sh": "#!/bin/sh\necho not to be run\n",
   "README.md": FIXTURE_README,
   "web/inner/AGENTS.md": "# Inner Agent Guide\n",
   "web/inner/README.md": "# Inner\n\nAn inner project.\n\n## Conventions\n\nSee [the guide](AGENTS.md).\n",
@@ -904,16 +1009,50 @@ const FIXTURE = {
   "web/inner/src/inner.ts": "/** Inner. */\nexport const VALUE = 1; // one\n",
   "web/inner/edition/overlay/.github/workflows/ci.yml": "name: inner\n",
   "web/inner/edition/overlay/CONTRIBUTING.md": "# Contributing\n",
+  "web/inner/start.sh": "#!/bin/sh\necho started inside\n",
+  "web/inner/edition/overlay/serve.sh": "#!/bin/sh\necho served from inside\n",
+  "web/inner/shared": "../../src",
+  "web/inner/top": "../..",
 };
 /**
+ * The fixture's paths that are more than plain files: the ones that may be run, the symbolic
+ * links, whose text is the path each leads to, and two submodules in a folder the project
+ * withholds, the first at a commit the repository holds and the second at one it does not. One start.sh is plain, in a
+ * folder whose name is as long as the overlay's, so a path taken for the overlay's by its length
+ * alone would lend that kind to the one at the root.
+ */
+const FIXTURE_RUNS = ["start.sh", "edition/overlay/serve.sh", "web/inner/start.sh", "web/inner/edition/overlay/serve.sh"];
+const FIXTURE_LINKS = ["part.ts", "web/inner/shared", "web/inner/top", "guide.txt", "nowhere.txt"];
+const FIXTURE_SUBMODULES = ["notes/held", "notes/lib"];
+/**
+ * The same as an edition holds them below the snapshot, each by the path it came from: the ones
+ * that keep their place, and at the hand-made tier the ones an overlay lays, each over a plain
+ * file or over none.
+ */
+const FIXTURE_KEPT = Object.fromEntries(["start.sh", "part.ts", "web/inner/start.sh", "web/inner/shared", "web/inner/top"].map((path) => [path, path]));
+const FIXTURE_LAID = { "serve.sh": `${OVERLAY}serve.sh`, "web/inner/serve.sh": `web/inner/${OVERLAY}serve.sh` };
+/**
  * What a second project adds to be refused: a documentation comment that names the style, an
- * image the edition cannot show, and a nested project with no tool of its own to cut it.
+ * image the edition cannot show, a symbolic link into what the edition withholds and one out of
+ * the repository, and a nested project with no tool of its own to cut it.
  */
 const FIXTURE_TOLD = {
   "src/told.ts": "/** As AGENTS.md says. */\nexport const TOLD = 1;\n",
   "docs/map.png": "not a picture\n",
+  "guide.txt": "AGENTS.md",
+  "nowhere.txt": "/nowhere/at/all.txt",
   "README.md": FIXTURE_README.replace("A sample client.", "A sample client.\n\n![The map](docs/map.png)"),
 };
+
+/** What one git call in a fixture's tree answers, a call that must succeed. */
+function fixtureGit(root, ...args) {
+  return execFileSync("git", args, { cwd: root, encoding: "utf-8", stdio: ["ignore", "pipe", "ignore"] });
+}
+
+/** Every path a repository's index holds, with its mode and the name of its object. */
+function listing(root) {
+  return entriesOf(fixtureGit(root, "ls-files", "--stage", "-z"));
+}
 
 /** A committed project in a scratch folder, with this tool at its own path and, where asked, in the project nested inside. */
 function buildFixture(root, files, nestedTool) {
@@ -923,17 +1062,42 @@ function buildFixture(root, files, nestedTool) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), data);
   }
-  const identity = ["-c", "user.name=selftest", "-c", "user.email=selftest@example.invalid", "-c", "commit.gpgsign=false"];
-  for (const args of [["init", "-q"], ["config", "core.autocrlf", "false"], ["add", "-A"], [...identity, "commit", "-q", "-m", "fixture"]]) {
-    execFileSync("git", args, { cwd: root, stdio: "ignore" });
-  }
+  const commit = ["-c", "user.name=selftest", "-c", "user.email=selftest@example.invalid", "-c", "commit.gpgsign=false", "commit", "-q", "-m"];
+  fixtureGit(root, "init", "-q");
+  // Every file stands plain on the disk, whatever the system, so git is told to go by the kinds it is given here.
+  appendFileSync(join(root, ".git", "config"), "[core]\n\tautocrlf = false\n\tfileMode = false\n\tsymlinks = false\n");
+  fixtureGit(root, "add", "-A");
+  const links = [...listing(root)].filter(([path]) => FIXTURE_LINKS.includes(path)).flatMap(([path, { name }]) => ["--cacheinfo", `${LEADS},${name},${path}`]);
+  fixtureGit(root, "update-index", ...links, "--chmod=+x", ...FIXTURE_RUNS);
+  fixtureGit(root, ...commit, "fixture");
+  // The first submodule's commit is the one just made, for which git has an answer that is no file, and the second's is none.
+  const held = fixtureGit(root, "rev-parse", "HEAD").trim();
+  FIXTURE_SUBMODULES.forEach((path, index) => {
+    mkdirSync(join(root, path), { recursive: true });
+    fixtureGit(root, "update-index", "--add", "--cacheinfo", `${SUBMODULE},${index === 0 ? held : "1".repeat(held.length)},${path}`);
+  });
+  fixtureGit(root, ...commit, "two submodules");
 }
 
-/** One cut of a fixture by its own copy of this tool: how it ended, what it said, and what it wrote. */
-function cutFixture(root, out, ...args) {
+/**
+ * The tool as a system runs it that keeps neither the mark that a file may be run nor a symbolic
+ * link, so the commands it prints there are proved on a system that keeps both: a module read
+ * before the tool that refuses the two calls.
+ */
+const KEEPS_NEITHER = [
+  "import fs from 'node:fs';",
+  "import { syncBuiltinESMExports } from 'node:module';",
+  "fs.chmodSync = fs.symlinkSync = () => { throw new Error('refused'); };",
+  "syncBuiltinESMExports();",
+].join("\n");
+
+/** One cut of a fixture by its own copy of this tool, on a system that keeps neither the mark nor a symbolic link where asked: how it ended, what it said, and what it wrote. */
+function cutFixture(root, out, args, neither = false) {
   const env = { ...process.env, NODE_PATH: join(ROOT, "node_modules") };
-  const done = spawnSync(process.execPath, ["scripts/cut-edition.mjs", args[0], out, ...args.slice(1)], { cwd: root, encoding: "utf-8", env });
-  const files = existsSync(out) ? Object.fromEntries(filesUnder(out).map((path) => [path, readFileSync(join(out, path), "utf-8")])) : {};
+  const first = neither ? ["--import", `data:text/javascript,${encodeURIComponent(KEEPS_NEITHER)}`] : [];
+  const done = spawnSync(process.execPath, [...first, "scripts/cut-edition.mjs", args[0], out, ...args.slice(1)], { cwd: root, encoding: "utf-8", env });
+  const plain = (path) => statSync(join(out, path), { throwIfNoEntry: false })?.isFile();
+  const files = existsSync(out) ? Object.fromEntries(filesUnder(out).filter(plain).map((path) => [path, readFileSync(join(out, path), "utf-8")])) : {};
   return [done.status, done.stdout, files];
 }
 
@@ -943,18 +1107,43 @@ function expect(holds, what) {
   return holds ? 0 : 1;
 }
 
-/** The snapshot is every tracked file as it stands, the workshop's own among them. */
-function proveSnapshot(root, out) {
-  const [code, , files] = cutFixture(root, out, "snapshot");
+/** What a repository made of an edition holds, once the commands the cut printed are run in it. */
+function published(out, said) {
+  for (const args of [["init", "-q"], ["-c", "core.autocrlf=false", "add", "--all", "--force"]]) fixtureGit(out, ...args);
+  for (const line of said.split("\n").filter((each) => each.startsWith("  git "))) {
+    fixtureGit(out, ...line.match(/"[^"]*"|\S+/g).slice(1).map((word) => word.replaceAll('"', "")));
+  }
+  return listing(out);
+}
+
+/** An edition committed as the cut says holds each file as the commit it was cut from does, its bytes, the mark that it may be run and a symbolic link alike, on a system that keeps the two and on one that keeps neither. The paths are given with the ones they came from, and any other path that is more than a plain file is one too many. */
+function proveKinds(root, out, said, came, neither = process.platform === "win32") {
+  const whole = listing(root);
+  const special = ({ mode }) => mode !== "100644";
+  const inLines = (entries) => entries.map(([path, { mode, name }]) => `${mode} ${name} ${path}`).sort().join("\n");
+  const meant = Object.entries(came).map(([path, source]) => [path, whole.get(source)]);
+  const held = [...published(out, said)].filter(([path, kept]) => path in came || special(kept));
+  const failures = expect(inLines(held) === inLines(meant), `the edition does not hold what the commit does, a file, its mark or its link: ${out}`);
+  const count = meant.filter(([, kept]) => special(kept)).length;
+  const asked = [/(\d+) file\(s\) may be run or are symbolic links/.exec(said)?.[1], said.split("git update-index").length - 1];
+  return failures + expect(asked.join() === (neither ? [count, count] : [undefined, 0]).join(), `a command was printed for a file the system kept, or none for one it did not: ${out}`);
+}
+
+/** The snapshot is every tracked file as it stands, the workshop's own among them, so a repository made of one holds the tree it was cut from. A submodule alone is left out, by name. */
+function proveSnapshot(root, out, neither = process.platform === "win32") {
+  const [code, said, files] = cutFixture(root, out, ["snapshot"], neither);
   const everything = ["AGENTS.md", "docs/CONVENTIONS.md", "notes/private.txt", "web/inner/AGENTS.md", "scripts/cut-edition.mjs"].filter((path) => path in files);
-  return expect(code === 0 && everything.length === 5, "the snapshot left out a tracked file") + expect(files["src/sample.ts"] === FIXTURE_MODULE, "the snapshot changed a file it carried");
+  let failures = expect(code === 0 && everything.length === 5, "the snapshot left out a tracked file") + expect(files["src/sample.ts"] === FIXTURE_MODULE, "the snapshot changed a file it carried");
+  const named = said.split("\n").filter((line) => line.includes(": a submodule, left out")).map((line) => line.trim().split(":")[0]);
+  failures += expect(named.join() === FIXTURE_SUBMODULES.join(), `the snapshot did not name the submodules it left out, and nothing else: ${named}`);
+  return failures + proveKinds(root, out, said, Object.fromEntries([...listing(root).keys()].filter((path) => !FIXTURE_SUBMODULES.includes(path)).map((path) => [path, path])), neither);
 }
 
 /** The hand-made tier withholds the workshop, carries the code as written, lays the overlay, and rewrites the README for what it holds. */
 function proveHandMade(root, out) {
-  const [code, , files] = cutFixture(root, out, "hand-made");
+  const [code, said, files] = cutFixture(root, out, ["hand-made"]);
   const readme = files["README.md"] ?? "";
-  const held = Object.keys(files).filter((path) => /^(?:docs|edition|notes)\//.test(path) || /(?:AGENTS\.md|STATE\.md|audit-docs\.mjs|cut-edition\.mjs|\.codespellignore)$/.test(path));
+  const held = Object.keys(files).filter((path) => /^(?:docs|edition|notes)\//.test(path) || /(?:AGENTS\.md|STATE\.md|audit-docs\.mjs|cut-edition\.mjs|save-work\.mjs|\.codespellignore)$/.test(path));
   let failures = expect(code === 0 && held.length === 0, `the hand-made tier carried what it withholds: ${held}`);
   failures += expect(files[".github/workflows/ci.yml"] === "name: plain\n", "the overlay's workflow did not replace the style's");
   failures += expect(files["src/sample.ts"] === FIXTURE_MODULE, "the hand-made tier changed code it carries as written");
@@ -965,12 +1154,16 @@ function proveHandMade(root, out) {
   failures += expect(readme.includes(NOTICES["hand-made"]) && readme.includes("Built from [Helm]"), "the attributed README lost its notice or its attribution");
   failures += expect("web/inner/src/inner.ts" in files && !("web/inner/AGENTS.md" in files), "the nested project was not cut by its own tool");
   failures += expect("web/inner/CONTRIBUTING.md" in files, "the nested project's overlay was not laid");
-  return failures + expect(!("web/inner/.github/workflows/ci.yml" in files), "a nested project carried a workflow no root reads");
+  failures += expect(!("web/inner/.github/workflows/ci.yml" in files), "a nested project carried a workflow no root reads");
+  failures += expect(!said.includes("a submodule"), "a submodule the project withholds was named");
+  failures += expect(files["src/NOTES.md"] === FIXTURE["src/NOTES.md"].replace("[the guide](../AGENTS.md)", "the guide"), "a link the edition can follow was changed, or one it cannot was kept");
+  failures += expect(said.includes("src/NOTES.md: 1 link(s) into withheld paths"), "a link turned back into its words went unreported");
+  return failures + proveKinds(root, out, said, { ...FIXTURE_KEPT, ...FIXTURE_LAID });
 }
 
 /** The silent version drops a comment that names the style, cuts the sentence that names the family, and keeps every other word. */
 function proveSilent(root, out) {
-  const [code, said, files] = cutFixture(root, out, "hand-made", "--silent");
+  const [code, said, files] = cutFixture(root, out, ["hand-made", "--silent"]);
   const [readme, module, config, ignore] = ["README.md", "src/sample.ts", "eslint.config.js", ".gitignore"].map((path) => files[path] ?? "");
   let failures = expect(code === 0, `the silent cut of a project that can be silent was refused:\n${said}`);
   failures += expect(!readme.includes("My-Styles") && !readme.includes(NOTICES["hand-made"]), "the silent README names the family or carries the notice");
@@ -984,7 +1177,7 @@ function proveSilent(root, out) {
 
 /** The bare tier strips every comment a proof covers, keeps what instructs a tool, and cuts the README to what the thing is and how to run it. */
 function proveBare(root, out) {
-  const [code, said, files] = cutFixture(root, out, "bare");
+  const [code, said, files] = cutFixture(root, out, ["bare"]);
   const [readme, module, config] = ["README.md", "src/sample.ts", "eslint.config.js"].map((path) => files[path] ?? "");
   let failures = expect(code === 0 && !module.includes("/**") && !module.includes("standard library"), "the bare tier left a comment in a module");
   failures += expect(module.includes("// eslint-disable-next-line no-magic-numbers\n") && !module.includes("the point of it"), "an instruction to a tool was dropped, or the reason after it kept");
@@ -994,23 +1187,26 @@ function proveBare(root, out) {
   failures += expect(readme.includes(NOTICES.bare), "the bare README lost its notice");
   failures += expect(!(".github/workflows/ci.yml" in files) && !("web/inner/CONTRIBUTING.md" in files), "the bare tier took the overlay");
   failures += expect(files["index.html"] === FIXTURE["index.html"] && said.includes(".html"), "a kind no strip proves itself on was changed or went unnamed");
-  return failures + expect(!(files["web/inner/src/inner.ts"] ?? "/**").includes("/**"), "the nested project was not stripped by its own tool");
+  failures += expect(!(files["web/inner/src/inner.ts"] ?? "/**").includes("/**"), "the nested project was not stripped by its own tool");
+  return failures + proveKinds(root, out, said, FIXTURE_KEPT);
 }
 
 /** A cut that cannot be whole writes nothing: a destination inside the repository or already holding something, a tree with uncommitted changes, a version the tier has not, and a silent edition that still names the style. */
 function proveRefusals(root, told, out) {
-  let failures = expect(cutFixture(root, join(root, "inside"), "hand-made")[0] === 1, "a destination inside the repository was accepted");
+  let failures = expect(cutFixture(root, join(root, "inside"), ["hand-made"])[0] === 1, "a destination inside the repository was accepted");
   mkdirSync(join(out, "full"), { recursive: true });
   writeFileSync(join(out, "full", "kept.txt"), "already here\n");
-  failures += expect(cutFixture(root, join(out, "full"), "hand-made")[0] === 1 && existsSync(join(out, "full", "kept.txt")), "a destination that holds something was written over");
-  failures += expect(cutFixture(root, join(out, "usage"), "snapshot", "--silent")[0] === 2, "the snapshot was offered a silent version");
+  failures += expect(cutFixture(root, join(out, "full"), ["hand-made"])[0] === 1 && existsSync(join(out, "full", "kept.txt")), "a destination that holds something was written over");
+  failures += expect(cutFixture(root, join(out, "usage"), ["snapshot", "--silent"])[0] === 2, "the snapshot was offered a silent version");
   writeFileSync(join(root, "LICENSE"), "changed\n");
-  failures += expect(cutFixture(root, join(out, "dirty"), "hand-made")[0] === 1, "a tree with uncommitted changes was cut");
+  failures += expect(cutFixture(root, join(out, "dirty"), ["hand-made"])[0] === 1, "a tree with uncommitted changes was cut");
   execFileSync("git", ["checkout", "--", "LICENSE"], { cwd: root, stdio: "ignore" });
-  const [code, said, files] = cutFixture(told, join(out, "told"), "hand-made", "--silent");
+  const [code, said, files] = cutFixture(told, join(out, "told"), ["hand-made", "--silent"]);
   failures += expect(code === 1 && Object.keys(files).length === 0 && said.includes("Nothing was written."), "a silent cut that still names the style wrote something");
   failures += expect(said.includes("src/told.ts:1: names 'AGENTS.md'"), "a documentation comment that names the style did not refuse the silent cut");
   failures += expect(said.includes("the image docs/map.png is not in the edition"), "an image the edition cannot show raised nothing");
+  failures += expect(said.includes("guide.txt: a symbolic link to AGENTS.md, which is not in the edition"), "a symbolic link into a withheld path did not refuse the cut");
+  failures += expect(said.includes("nowhere.txt: a symbolic link to /nowhere/at/all.txt, which is not in the edition"), "a symbolic link out of the repository did not refuse the cut");
   return failures + expect(said.includes("web/inner/: carries a guide of its own and no edition tool"), "a nested project with no tool was passed over");
 }
 
@@ -1032,7 +1228,18 @@ function proveLinks(root, door) {
   failures += expect(followed(door, unanswered) === realpathSync(root), "a link was not read where the system gave no answer of its own");
   const edge = resolve(door, "e").length + 1 + "a.txt".length;
   failures += expect(overlong(join(door, "e"), ["a.txt"], edge) !== "" && overlong(join(door, "e"), ["a.txt"], edge + 1) === "", "a destination behind a link was measured by a spelling the cut does not write under");
-  return failures + expect(cutFixture(root, join(door, "inside"), "hand-made")[0] === 1 && !existsSync(join(root, "inside")), "a destination inside the repository was accepted when a link led to it");
+  return failures + expect(cutFixture(root, join(door, "inside"), ["hand-made"])[0] === 1 && !existsSync(join(root, "inside")), "a destination inside the repository was accepted when a link led to it");
+}
+
+/** A mark goes to whoever may read the file. One a system refuses, drops or shows on every file is not taken for kept, nor a link it does not make for made. */
+function proveMarks(scratch) {
+  const [plain, shown] = ["plain.sh", "shown.sh"].map((name) => join(scratch, name));
+  for (const path of [plain, shown]) writeFileSync(path, "");
+  chmodSync(shown, 0o755);
+  let failures = expect([0o644, 0o640, 0o600].map(runnable).join() === [0o755, 0o750, 0o700].join(), "the mark did not go to whoever may read the file, and to nobody else");
+  failures += expect(!marked(plain, unanswered) && !marked(plain, () => undefined), "a mark the system refused or dropped was taken for kept");
+  failures += expect(!marked(shown), "a mark the system shows on every file was taken for this one's own");
+  return failures + expect(!madeLink(plain, "elsewhere") && !madeLink(join(scratch, "link"), "elsewhere", "win32"), "a link the system did not make was taken for made");
 }
 
 /** A strip is trusted only through its proof: a text changed beyond its comments is refused, and words that only look like a comment stay where they are. */
@@ -1060,6 +1267,7 @@ function selftest() {
     failures += proveSnapshot(root, join(out, "snapshot")) + proveHandMade(root, join(out, "hand-made"));
     failures += proveSilent(root, join(out, "silent")) + proveBare(root, join(out, "bare"));
     failures += proveRefusals(root, told, out) + proveLinks(root, join(scratch, "door")) + proveStrips();
+    failures += proveSnapshot(told, join(out, "told"), true) + proveMarks(scratch);
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }

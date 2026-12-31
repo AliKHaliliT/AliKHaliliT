@@ -4,7 +4,7 @@ The community and credential ledgers of the record, carved from the content mode
 
 ## `volunteering`: Volunteer work, open-source contributions, community
 
-Folder: `src/content/volunteering/`
+Folder: `volunteering/` under `src/content/`
 
 Sorted by `startDate` descending.
 
@@ -27,7 +27,7 @@ Description in Markdown.
 
 ## `certificates`: Professional and academic certifications
 
-Folder: `src/content/certificates/`
+Folder: `certificates/` under `src/content/`
 
 Sorted by `date` descending. Shown on `/certificates` and as a widget on the dashboard.
 
@@ -50,7 +50,7 @@ Optional notes in Markdown.
 
 ## `references`: Professional references
 
-Folder: `src/content/references/`
+Folder: `references/` under `src/content/`
 
 The primary identifier is `name` (not `title`). Shown on `/references`.
 
@@ -71,7 +71,7 @@ Available upon request.
 
 ## `interests`: Hobbies and personal interests
 
-Folder: `src/content/interests/`
+Folder: `interests/` under `src/content/`
 
 Simple entries. Shown as color-coded chips grouped by category on `/interests` and as a chip cloud on the dashboard.
 
@@ -87,7 +87,7 @@ Optional description in Markdown.
 
 ## `organizations`: Professional and academic memberships
 
-Folder: `src/content/organizations/`
+Folder: `organizations/` under `src/content/`
 
 Sorted by `startDate` descending. Shown as cards on `/organizations`.
 

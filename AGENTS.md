@@ -36,8 +36,9 @@ than a document about this project (see [docs/BASELINE.md](docs/BASELINE.md)).
 | [docs/LANDING.md](docs/LANDING.md) | The hard rules of landing, how a change travels from its branch to main. Frozen; do not edit. Read whole before any work. |
 | [docs/GATE.md](docs/GATE.md) | The delivery gate, the closed list a change is weighed against before it is delivered. Frozen; do not edit. Read before delivering any change. |
 | [docs/ADOPTION.md](docs/ADOPTION.md) | Adopting this style, how an existing repository comes under the law and how a child re-aligns. Frozen; do not edit. Read when adopting or re-aligning. |
-| [docs/REPORTING.md](docs/REPORTING.md) | The upstream report, what a project sends its template, in what shape, and how an entry is resolved. Frozen; do not edit. Read before writing an upstream entry. |
+| [docs/REPORTING.md](docs/REPORTING.md) | The upstream report, what a project sends its template, in what shape, what it leaves unsaid, and how an entry is resolved. Frozen; do not edit. Read before writing or sending an upstream entry. |
 | [docs/EDITIONS.md](docs/EDITIONS.md) | Editions, the tiers a project is published at and the two versions of a tier, with the style named or not. Frozen; do not edit. Read before any part of the project is made public. |
+| [docs/WRITEUPS.md](docs/WRITEUPS.md) | Writing the work up for a reader outside it, the types a report is asked for by, what each holds, the target it is written to and who judges it. Frozen; do not edit. Read whole before writing a progress report, a decision brief, a technical report or a proposal. |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | The annotated map of the whole site. Read before any structural change. |
 | [docs/INVARIANTS.md](docs/INVARIANTS.md) | What must stay true about the site, one row per claim with the holder that refuses a violation and the rung that says what its green is worth. Read before changing what the site promises; a change to a claim changes its row. |
 | [docs/CONVENTIONS.md](docs/CONVENTIONS.md) | The documentation rulebook's core: document species, the spine, the index contract, naming and code-level documentation; its parts are the rows below. Frozen; do not edit. Read before writing or changing any documentation. |
@@ -72,11 +73,14 @@ or points to this file and nothing more.
 | `npm run build` | Type-check then production build to `dist/` |
 | `npm run preview` | Serve the production build locally |
 | `npm test` | Vitest characterization suites, in a shuffled order under a seed the run prints |
+| `npm test -- --shard=2/3` | One share of the suite, the second of three, which the test runner cuts so that together they hold every file once; each of the workflow's test jobs runs one share, and the map's testing section says when a share is added |
 | `npm run lint` | ESLint, which holds the layer rule and the function-shape limits |
 | `npm run docs` | The living documents against the tree and the calendar |
-| `npm run docs:selftest` | Every rule of the docs audit against a planted defect, since a check that never fires and a check that cannot fire look identical |
+| `npm run docs:selftest` | Every rule of the docs audit against a planted defect, since a check that never fires and a check that cannot fire look identical; `npm run docs:selftest -- --first` stops at the first proof that fails |
 | `npm run edition -- hand-made <destination>` | Cut an edition, the tree a public repository receives, at a tier and in a version [docs/EDITIONS.md](docs/EDITIONS.md) defines; `--silent` cuts the version that names nothing of the style |
 | `npm run edition:selftest` | Prove the edition tool, every tier and version cut from a project of the tool's own making |
+| `npm run save -- "<what is done and what comes next>"` | Save unfinished work, the whole tree as it stands, pushed to a branch of its own that never lands; with no words, how the tree stands against its last save; `npm run save -- --resume <save>` brings one back, `npm run save -- --take <save>` another session's, and `npm run save -- --drop` ends this tree's own; [docs/LANDING.md](docs/LANDING.md) says when |
+| `npm run save:selftest` | Prove the save tool, work saved, lost and brought back between machines of the tool's own making |
 | `npm run typecheck` | Type-check all projects (the root tsconfig is solution-style; a plain `tsc --noEmit` checks nothing) |
 | `npm run icon -- <size>` | Render the pixel-mark to PNG (`--theme dark`, `--bg "#hex"`, `--out dir`) |
 | `npm run profile-art` | Rebuild the profile README's SVG art into `util_resources/readme/` |
