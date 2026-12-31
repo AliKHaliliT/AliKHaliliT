@@ -59,8 +59,9 @@ const PostLead = ({ post }: { post: BlogPost }) => (
         </p>
       )}
       <p className="font-mono text-[11px] uppercase tracking-[0.06em] text-muted">
-        {formatFullDate(post.date)}
-        {post.readingTime && <> · {post.readingTime} min read</>}
+        {[post.date && formatFullDate(post.date), post.readingTime && `${post.readingTime} min read`]
+          .filter(Boolean)
+          .join(" · ")}
       </p>
     </header>
   </>

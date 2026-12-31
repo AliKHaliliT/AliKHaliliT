@@ -21,7 +21,7 @@ const UPDATE_LABELS = {
 function groupByMonth(updates: Update[]) {
   const groups: Record<string, Update[]> = {};
   updates.forEach((u) => {
-    const key = formatMonthLong(u.date);
+    const key = u.date ? formatMonthLong(u.date) : "Undated";
     if (!groups[key]) groups[key] = [];
     groups[key].push(u);
   });
@@ -79,7 +79,7 @@ export const UpdatesPage = () => {
                         {/* Date rail */}
                         <div className="w-14 shrink-0 pt-0.5">
                           <span className="font-mono text-[11px] text-muted">
-                            {formatMonthDay(update.date)}
+                            {update.date && formatMonthDay(update.date)}
                           </span>
                         </div>
 

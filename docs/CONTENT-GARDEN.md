@@ -50,7 +50,7 @@ Note body in Markdown.
 
 Folder: `blog/` under `src/content/`
 
-Sorted by `date` descending.
+Sorted by `date` descending, an article without one last.
 
 ```yaml
 ---
@@ -79,7 +79,7 @@ Folder: `updates/` under `src/content/`
 
 A `note` is a short thought, a `link` is a link plus commentary, and a `milestone` is a significant event.
 
-Sorted by `date` descending.
+Sorted by `date` descending, the undated last under a heading that says so.
 
 ```yaml
 ---

@@ -31,6 +31,7 @@ What must stay true about this site, one row per claim, each bound to the holder
 | Every markdown file in a collection's folder becomes an item of the site. | `tests/src/entities/record/seed.test.ts` "every markdown file of its folder is an item" | listed cases |
 | Nothing is published while a suite fails on the record that was pushed. | `.github/workflows/deploy.yml` "npm test" | impossible |
 | Every page is drawn from the committed record without an error, each entry's own page among them. | `tests/src/app/router.test.tsx` "is drawn at" | listed cases |
+| An entry whose file gives nothing but a title stops no page that shows it. | `tests/src/app/router.test.tsx` "does not stop the page at" | listed cases |
 | A saved copy that breaks the record's contract never reaches a page, and its key is named. | `tests/src/entities/record/store.test.ts` "falls back and names the key when the stored shape breaks the contract" | listed cases |
 | An experience entry names only known employment kinds, one or a list of them. | `tests/src/entities/record/schema.test.ts` "rejects a kind nobody defined" | listed cases |
 | A saved copy the deployment has moved past is dropped rather than shown. | `tests/src/entities/record/store.test.ts` "drops the override and serves the seed when the markdown changed underneath" | listed cases |

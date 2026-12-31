@@ -1,5 +1,6 @@
 // Draws every page of the site with the record this repository carries,
-// whoever's record it is. The deploy runs it before it publishes, so content a
+// whoever's record it is, and once more with entries that leave out all an
+// entry may leave out. The deploy runs it before it publishes, so content a
 // page cannot draw stops there and not in front of a visitor.
 
 import { text } from "node:stream/consumers";
@@ -9,6 +10,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { AppProviders } from "@/app/providers";
 import { AppShell } from "@/app/router";
 import { buildShelves, loadInitialData, type Book, type ContentType, type MediaItem } from "@/entities/record";
+import { readSeedFile } from "@/entities/record/seed";
+import { PORTFOLIO_CONTENT_TYPES } from "@/features/portfolio-export";
 import { NAV_GROUPS } from "@/shared/config";
 import { installLocalStorageMock } from "@/shared/testing/localStorageMock";
 
@@ -52,6 +55,25 @@ describe("the committed record", () => {
     const { html, errors } = await draw(path);
     expect(errors).toEqual([]);
     expect(html, "the page stands inside the site's own frame").toContain('id="site-footer"');
+  });
+});
+
+describe("an entry whose file gives nothing but a title", () => {
+  // One such entry is all there is of each collection, saved in this browser in the committed record's place.
+  beforeEach(() => {
+    const saved = installLocalStorageMock();
+    for (const type of PORTFOLIO_CONTENT_TYPES) {
+      const entry = readSeedFile(type, `/src/content/${type}/bare.md`, "---\ntitle: Bare\n---\n");
+      saved.set(`os_content_${type}`, JSON.stringify([entry]));
+    }
+  });
+
+  it.each([
+    ...SITE_MAP, "/blog/bare", "/garden/bare", "/travel/country/bare", "/travel/city/bare", "/library/books", "/library/other",
+  ])("does not stop the page at %s", async (path) => {
+    const { html, errors } = await draw(path);
+    expect(errors).toEqual([]);
+    expect(html).not.toContain(NO_PAGE);
   });
 });
 

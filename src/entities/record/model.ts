@@ -120,7 +120,6 @@ export interface Post extends BaseContent {
 export interface BlogPost extends BaseContent {
   type: "blog";
   title: string;
-  date: string;
   excerpt?: string;
   cover?: string;
   series?: string;
@@ -131,7 +130,6 @@ export interface BlogPost extends BaseContent {
 /** A short log entry: a thought, a link worth keeping, or a milestone. */
 export interface Update extends BaseContent {
   type: "updates";
-  date: string;
   updateType: "note" | "link" | "milestone";
   link?: string;
   linkTitle?: string;
@@ -205,7 +203,6 @@ export interface SpeakingEvent extends BaseContent {
   title: string;
   event?: string;
   location?: string;
-  date: string;
   speakingType?: string; // common: talk | podcast | workshop | panel | keynote | attendance | other
   link?: string;
   slides?: string;

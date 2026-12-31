@@ -80,8 +80,9 @@ const PostCard = ({ post }: { post: BlogPost }) => {
         </div>
         <div className="flex items-center justify-between mt-4 pt-4 border-t border-line">
           <span className="font-mono text-[11px] text-muted">
-            {formatShortDate(post.date)}
-            {post.readingTime ? ` · ${post.readingTime} min` : ""}
+            {[post.date && formatShortDate(post.date), post.readingTime && `${post.readingTime} min`]
+              .filter(Boolean)
+              .join(" · ")}
           </span>
           <span className="flex items-center gap-1 text-xs font-medium text-muted group-hover:text-signal transition-colors duration-150">
             {host ? (

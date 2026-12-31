@@ -49,17 +49,17 @@ describe("the committed record", () => {
 
   it.each(ALL_TYPES)("%s: every date is text the pages can take apart", (type) => {
     for (const item of load(type)) {
-      for (const field of new Set(["date", "startDate", "endDate", DATED[type] ?? "date"])) {
+      for (const field of new Set(["date", "startDate", "endDate", "years", DATED[type] ?? "date"])) {
         if (item[field] === undefined || item[field] === null) continue;
         expect(typeof item[field], `${type}/${String(item.slug)}: put quotes around ${field}`).toBe("string");
       }
     }
   });
 
-  it("gives an update a subtype and no other type one", () => {
+  it("gives an update a kind the feed can show, and no other type one", () => {
     for (const type of ALL_TYPES) {
-      const subtype = type === "updates" ? "string" : "undefined";
-      for (const item of load(type)) expect(typeof item.updateType, `${type}/${String(item.slug)}`).toBe(subtype);
+      const kinds = type === "updates" ? ["note", "link", "milestone"] : [undefined];
+      for (const item of load(type)) expect(kinds, `${type}/${String(item.slug)}: updateType`).toContain(item.updateType);
     }
   });
 
