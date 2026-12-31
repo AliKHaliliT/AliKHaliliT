@@ -114,16 +114,29 @@ const AppRoutes = () => {
 };
 
 /**
- * The router, its per-navigation side effects, and the chrome it renders into.
+ * The whole site below its router: the per-navigation side effects, and the
+ * routes inside the chrome. It stands apart from the router so a suite can
+ * draw every page at an address of its own.
  *
- * @returns The routed site below the configured base path.
+ * @returns The chrome with the current route's page inside it.
  */
-export const AppRouter = () => (
-  <Router basename={env.baseUrl}>
+export const AppShell = () => (
+  <>
     <ScrollToTop />
     <TitleSync />
     <AppLayout>
       <AppRoutes />
     </AppLayout>
+  </>
+);
+
+/**
+ * The router, and the site it carries.
+ *
+ * @returns The routed site below the configured base path.
+ */
+export const AppRouter = () => (
+  <Router basename={env.baseUrl}>
+    <AppShell />
   </Router>
 );

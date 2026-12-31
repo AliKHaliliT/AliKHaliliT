@@ -1,146 +1,132 @@
-// Characterization tests for contentLoader: they pin CURRENT behavior
-// (including quirks) so the loader can be refactored safely. If a test here
-// starts failing after an intentional behavior change, update it deliberately.
+// Pins the file door twice over. The first half holds the record this
+// repository carries, whoever's it is, so nothing here names an entry, a count
+// or a section's order, and a deployment runs it before it publishes. The
+// second half hands the door files of its own.
 
+import { existsSync, readdirSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { loadInitialData, loadSettings } from "@/entities/record/seed";
-import { ContentType } from "@/entities/record";
+import { loadInitialData, loadSettings, orderingFor, readSeedFile } from "@/entities/record/seed";
+import { ContentType } from "@/entities/record/model";
 
 const ALL_TYPES: ContentType[] = [
-  "projects",
-  "posts",
-  "books",
-  "media",
-  "trips",
-  "countries",
-  "courses",
-  "blog",
-  "updates",
-  "experience",
-  "education",
-  "awards",
-  "publications",
-  "speaking",
-  "volunteering",
-  "certificates",
-  "references",
-  "interests",
-  "organizations",
-  "settings",
+  "projects", "posts", "books", "media", "trips", "countries", "courses", "blog", "updates", "experience",
+  "education", "awards", "publications", "speaking", "volunteering", "certificates", "references", "interests",
+  "organizations", "settings",
 ];
 
 type Loose = Record<string, unknown>;
+const load = (type: ContentType) => loadInitialData(type) as unknown as Loose[];
 
-describe("loadInitialData: item shape", () => {
-  it.each(ALL_TYPES)("every %s item has the base fields", (type) => {
-    for (const item of loadInitialData(type) as unknown as Loose[]) {
-      expect(item.id).toBeTruthy();
-      expect(typeof item.slug).toBe("string");
-      expect((item.slug as string).length).toBeGreaterThan(0);
-      expect(typeof item.title).toBe("string");
-      expect(Array.isArray(item.tags)).toBe(true);
-      expect(typeof item.body).toBe("string");
+// Where a person finds a type's files, where that is not a folder of its own name.
+const FOLDERS: Partial<Record<ContentType, string>> = { posts: "garden", trips: "travel/cities", countries: "travel/countries" };
+
+// The field each dated type is ordered by, and how it is read.
+const DATED: Partial<Record<ContentType, string>> = {
+  updates: "date", blog: "date", awards: "date", speaking: "date", certificates: "date", trips: "date", posts: "date",
+  courses: "date", media: "date", experience: "startDate", education: "startDate", volunteering: "startDate",
+  organizations: "startDate", publications: "year", projects: "year",
+};
+
+describe("the committed record", () => {
+  it.each(ALL_TYPES)("%s: every markdown file of its folder is an item", (type) => {
+    const folder = resolve(import.meta.dirname, "../../../../src/content", FOLDERS[type] ?? type);
+    const files = existsSync(folder) ? readdirSync(folder).filter((file) => file.endsWith(".md")) : [];
+    expect(load(type)).toHaveLength(files.length);
+  });
+
+  it.each(ALL_TYPES)("%s: every item has the base fields", (type) => {
+    for (const item of load(type)) {
+      const at = `${type}/${String(item.slug)}`;
+      expect(item.id, at).toBeTruthy();
+      expect(item.slug, at).toMatch(/\S/);
+      expect(typeof item.title, `${at}: a title is text, so one that looks like a number needs quotes`).toBe("string");
+      expect(Array.isArray(item.tags), at).toBe(true);
+      expect(typeof item.body, at).toBe("string");
+      expect(item.type, at).toBe(type);
     }
   });
 
-  // The seed here is Ali's real record: some folders stay empty until he has
-  // data for them, so the loader returns an array for every type and items
-  // for the populated ones.
-  it("returns an array for every content folder, items for the populated ones", () => {
-    for (const type of ALL_TYPES) {
-      expect(Array.isArray(loadInitialData(type)), type).toBe(true);
-    }
-    for (const type of ["projects", "blog", "education", "experience", "publications", "certificates", "interests", "books", "media", "trips", "countries", "speaking", "volunteering"] as const) {
-      expect(loadInitialData(type).length, type).toBeGreaterThan(0);
-    }
-  });
-
-  // The garden is empty since the played-games list moved to the library's
-  // games shelf, so the postType mapping holds vacuously until a note exists.
-  it("posts: the internal type stays 'posts' for whatever the garden holds", () => {
-    const posts = loadInitialData("posts") as unknown as Loose[];
-    for (const p of posts) {
-      expect(p.type).toBe("posts");
-    }
-  });
-
-  it("every item's internal type matches the requested content type", () => {
-    for (const type of ALL_TYPES) {
-      for (const item of loadInitialData(type) as unknown as Loose[]) {
-        expect(item.type, `${type}/${item.slug}`).toBe(type);
+  it.each(ALL_TYPES)("%s: every date is text the pages can take apart", (type) => {
+    for (const item of load(type)) {
+      for (const field of new Set(["date", "startDate", "endDate", DATED[type] ?? "date"])) {
+        if (item[field] === undefined || item[field] === null) continue;
+        expect(typeof item[field], `${type}/${String(item.slug)}: put quotes around ${field}`).toBe("string");
       }
     }
   });
 
-  // The updates feed is empty since its one milestone came out, so the updateType
-  // check holds vacuously until an update exists.
-  it("only updates carry an updateType (defaulting to 'note')", () => {
-    for (const b of loadInitialData("books") as unknown as Loose[]) {
-      expect(b.postType).toBeUndefined();
-      expect(b.updateType).toBeUndefined();
+  it("gives an update a subtype and no other type one", () => {
+    for (const type of ALL_TYPES) {
+      const subtype = type === "updates" ? "string" : "undefined";
+      for (const item of load(type)) expect(typeof item.updateType, `${type}/${String(item.slug)}`).toBe(subtype);
     }
-    for (const u of loadInitialData("updates") as unknown as Loose[]) {
-      expect(typeof u.updateType).toBe("string");
-    }
+  });
+
+  // The order is worked out here a second time, from the rule as the documents
+  // state it, and a stable sort by it must leave the loader's list as it is.
+  it.each(ALL_TYPES)("%s: pins lead in ascending order and the section's policy orders the rest", (type) => {
+    const items = load(type);
+    const pin = (item: Loose) => (Number.isFinite(Number(item.pin)) ? Number(item.pin) : Infinity);
+    const time = (item: Loose) => {
+      const value = item[DATED[type] ?? "date"];
+      const read = DATED[type] === "year" ? parseInt(String(value || "0"), 10) : new Date((value as string) || 0).getTime();
+      return Number.isNaN(read) ? 0 : read;
+    };
+    const chronological = (orderingFor(type) ?? (DATED[type] ? "chronological" : "alphabetical")) === "chronological";
+    const byPolicy = (a: Loose, b: Loose) =>
+      chronological ? time(b) - time(a) : String(a.title).localeCompare(String(b.title));
+    const sorted = [...items].sort((a, b) =>
+      pin(a) === pin(b) ? (pin(a) === Infinity ? byPolicy(a, b) : 0) : pin(a) - pin(b)
+    );
+    expect(items.map((i) => i.id)).toEqual(sorted.map((i) => i.id));
+  });
+
+  it("names its owner", () => {
+    expect(loadSettings().name, "src/content/settings/profile.md needs a name").toBeTruthy();
   });
 });
 
-// Oracle comparators: replicas of the pre-refactor sort logic. The refactored
-// loader must produce orderings that these comparators consider sorted.
-const byDateDesc =
-  (field: string) => (a: Loose, b: Loose) =>
-    new Date((b[field] as string) || 0).getTime() -
-    new Date((a[field] as string) || 0).getTime();
-const byYearDesc = (a: Loose, b: Loose) =>
-  parseInt((b.year as string) || "0", 10) -
-  parseInt((a.year as string) || "0", 10);
-
-const SORT_ORACLES: Array<[ContentType, (a: Loose, b: Loose) => number]> = [
-  ["updates", byDateDesc("date")],
-  ["blog", byDateDesc("date")],
-  ["awards", byDateDesc("date")],
-  ["speaking", byDateDesc("date")],
-  ["certificates", byDateDesc("date")],
-  ["experience", byDateDesc("startDate")],
-  ["education", byDateDesc("startDate")],
-  ["volunteering", byDateDesc("startDate")],
-  ["organizations", byDateDesc("startDate")],
-  ["publications", byYearDesc],
-  // Recency-ordered since 2026-07-24 so capped previews show the latest.
-  ["projects", byYearDesc],
-  ["trips", byDateDesc("date")],
-  ["posts", byDateDesc("date")],
-  ["courses", byDateDesc("date")],
-  ["media", byDateDesc("date")],
-];
-
-describe("loadInitialData: sorting", () => {
-  it.each(SORT_ORACLES.map(([t]) => t))(
-    "%s items come back in the pinned order",
-    (type) => {
-      const oracle = SORT_ORACLES.find(([t]) => t === type)![1];
-      const items = loadInitialData(type) as unknown as Loose[];
-      // A stable re-sort with the original comparator must be a no-op.
-      const resorted = [...items].sort(oracle);
-      expect(items.map((i) => i.id)).toEqual(resorted.map((i) => i.id));
-    }
-  );
-
-  // The universal rule since 2026-07-24: anything undated reads alphabetically.
-  it("undated types come back in alphabetical order", () => {
-    for (const type of ["books", "interests", "countries", "references"] as ContentType[]) {
-      const items = loadInitialData(type) as unknown as Loose[];
-      const labels = items.map((i) => String(i.title ?? i.name ?? ""));
-      expect(labels).toEqual([...labels].sort((a, b) => a.localeCompare(b)));
-    }
+describe("orderingFor", () => {
+  it("knows no order for a section nobody seeded", () => {
+    expect(orderingFor("no-such-section")).toBeUndefined();
   });
 });
 
-describe("loadSettings", () => {
-  it("returns the profile from settings markdown with a name and role", () => {
-    const s = loadSettings();
-    expect(typeof s.name).toBe("string");
-    expect(s.name.length).toBeGreaterThan(0);
-    expect(typeof s.role).toBe("string");
+describe("readSeedFile", () => {
+  const read = (type: ContentType, frontmatter: string, name = "the-file") =>
+    readSeedFile(type, `/src/content/x/${name}.md`, `---\n${frontmatter}\n---\n\nThe text.\n`) as unknown as Loose;
+
+  it("takes the slug from the file's name, and from the frontmatter where it gives one", () => {
+    expect(read("projects", "title: A").slug).toBe("the-file");
+    expect(read("projects", "title: A\nslug: another").slug).toBe("another");
+  });
+
+  it("heads an item by its title, its city or its name, in that order", () => {
+    expect(read("trips", "city: Erbil").title).toBe("Erbil");
+    expect(read("references", "name: Wren").title).toBe("Wren");
+    expect(read("projects", "role: Keeper").title).toBe("Untitled");
+  });
+
+  it("keeps a garden note's own type as its kind, and the collection as its type", () => {
+    expect(read("posts", "title: A\ntype: List")).toMatchObject({ type: "posts", postType: "List" });
+    expect(read("books", "title: A\ntype: List").postType).toBeUndefined();
+  });
+
+  it("takes an update that names no subtype for a note", () => {
+    expect(read("updates", 'date: "2026-01-02"').updateType).toBe("note");
+    expect(read("updates", "updateType: link").updateType).toBe("link");
+  });
+
+  it("reads tags that are no list as none", () => {
+    expect(read("projects", "title: A\ntags: one").tags).toEqual([]);
+  });
+
+  it("names the file whose frontmatter no parser can read, and says why", () => {
+    expect(() => read("blog", 'title: "The "Field" Guide"')).toThrow(/\/src\/content\/x\/the-file\.md: .*mapping/);
+  });
+
+  it("names the file whose frontmatter breaks the contract", () => {
+    expect(() => read("experience", "title: A\nemploymentType: gig")).toThrow(/\/src\/content\/x\/the-file\.md: employmentType/);
   });
 });

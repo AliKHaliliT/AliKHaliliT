@@ -294,10 +294,6 @@ Join key: `trip.country === country.name` (an exact string match, so it must be 
   localStorage overrides are per-browser only until exported and committed as seed files.
 - **`ContentType` includes `"settings"`** but settings is a single `UserSettings` object, not an
   `AnyContentItem[]`. It is handled separately in the record's context and store.
-- **Blog versus Garden**: Garden (`posts`) is personal knowledge management, atomic notes; Blog
-  is polished long-form articles for external readers.
-- **Updates subtypes**: `note` (a short thought), `link` (a link plus commentary), `milestone`
-  (a significant event).
 
 ## Testing
 
@@ -320,7 +316,10 @@ nothing and a short one fails a sound suite on a busy machine.
 
 The suites here are characterization and unit tests over the record's labels, schema, seed,
 store, shelves, and ordering, the site identity and palette, the portfolio snapshot, and the
-date, skill and text libraries. The reasoning behind the rules is recorded in
+date, skill and text libraries, and one draws every page from the committed record. They hold
+whatever that record says, and the deploy runs them before it publishes, under
+[the template's decision 0033, Publish only a record every page can draw](inherited/0033-publish-only-a-record-every-page-can-draw.md).
+The reasoning behind the rules is recorded in
 [decision 0007, Adopt the style's test contract](decisions/0007-adopt-the-styles-test-contract.md),
 and the rules themselves are owned by the style.
 
@@ -339,5 +338,5 @@ its dialect from the template, so an exemplar here is the local copy of the temp
 - A content type end to end, model through both doors: `src/entities/record/model.ts`, `seed.ts`, and `store.ts`.
 - A page slice with a capped preview and a full list: `src/pages/library/`.
 - A real record entry with its optional fields exercised: `src/content/books/the-gambler.md`.
-- A characterization suite adapted to the real record: `tests/src/entities/record/seed.test.ts`.
+- A characterization suite: `tests/src/entities/record/seed.test.ts`, and a unit suite: `tests/src/entities/record/order.test.ts`.
 - A decision record: `docs/decisions/0010-move-the-played-games-onto-the-librarys-shelf.md`.

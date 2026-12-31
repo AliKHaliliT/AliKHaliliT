@@ -87,11 +87,10 @@ or points to this file and nothing more.
 
 Run `npm test` after touching the record's `seed`, `store`, or `schema`, or the portfolio
 `snapshot`, because those suites pin parsing, sorting, the localStorage fallback, the
-record contract, and the export contract. Two suites are adapted to the real record. The
-loader suite asserts an array for every collection and items only for the populated ones,
-since some collections here are legitimately empty, and the shelf suite expects each shelf
-in collection order, since this deployment seeds no ordering. Do not replace either with
-the template's version, which assumes the demo seed.
+record contract, and the export contract. Every suite holds for whatever record the
+repository carries. None may lean on what an entry says, because the deploy runs them
+before it publishes and a sound edit has to pass. A re-alignment takes the template's suites
+as they are, all but the one about its demo.
 
 The checks report at two levels. A failure is a verdict, it stops the command, and it
 means a rule the tool fully decides has been broken. A warning is advice, it leaves the

@@ -28,6 +28,8 @@ Project description in Markdown.
 
 Folder: `garden/` under `src/content/`
 
+Personal knowledge management, one idea a note. Polished long-form articles for outside readers are `blog`.
+
 Note: the frontmatter field `type` maps to `postType` in the interface to avoid collision with the content `type` field.
 
 ```yaml
@@ -74,6 +76,8 @@ Full article body in Markdown.
 ## `updates`: Microblog / feed
 
 Folder: `updates/` under `src/content/`
+
+A `note` is a short thought, a `link` is a link plus commentary, and a `milestone` is a significant event.
 
 Sorted by `date` descending.
 

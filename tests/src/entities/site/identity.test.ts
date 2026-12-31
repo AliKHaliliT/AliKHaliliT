@@ -16,29 +16,18 @@ import {
   isSiteIdentity,
   siteHeadTags,
   siteMark,
+  type SiteIdentity,
 } from "@/entities/site/meta";
 
 describe("site seed (src/content/settings/site.json)", () => {
-  it("defines every identity field as a string", () => {
-    expect(isSiteIdentity(SEED_SITE)).toBe(true);
-    for (const key of ["name", "title", "description", "author"] as const) {
-      expect(SEED_SITE[key].length, `seed.${key} must not be empty`).toBeGreaterThan(0);
-    }
+  it("holds a site identity, whoever's it is", () => {
+    expect(isSiteIdentity(SEED_SITE), `site.json needs ${SITE_KEYS.join(", ")}, each of them a text`).toBe(true);
   });
 
-  it("round-trips through the export format", () => {
-    const parsed = JSON.parse(toSeedFileJson(SEED_SITE));
-    expect(parsed).toEqual({
-      ...Object.fromEntries(SITE_KEYS.map((key) => [key, SEED_SITE[key]])),
-      ...Object.fromEntries(
-        SITE_OPTIONAL_KEYS.filter((key) => SEED_SITE[key] !== undefined).map(
-          (key) => [key, SEED_SITE[key]]
-        )
-      ),
-      // The demo seed ships one pageCopy override on purpose (it documents
-      // the feature); the exporter carries it through.
-      pageCopy: SEED_SITE.pageCopy,
-    });
+  it("round-trips through the export format with every field set", () => {
+    const site = Object.fromEntries([...SITE_KEYS, ...SITE_OPTIONAL_KEYS].map((key) => [key, `the ${key}`]));
+    const full = { ...site, pageCopy: { blog: "Dispatches from the lab." } } as unknown as SiteIdentity;
+    expect(JSON.parse(toSeedFileJson(full))).toEqual(full);
   });
 
   it("keeps owner-voice overrides through the export format", () => {

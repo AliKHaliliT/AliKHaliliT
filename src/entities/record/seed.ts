@@ -9,7 +9,7 @@
 import frontMatter from "front-matter";
 import { AnyContentItem, ContentType, UserSettings } from "./model";
 import { DATE_FIELDS, OrderingPolicy, isOrderingPolicy, orderItems } from "./order";
-import { validateSeedItem } from "./schema";
+import { RecordContractError, validateSeedItem } from "./schema";
 
 type GlobResult = Record<string, unknown>;
 
@@ -173,6 +173,50 @@ const subtypeFields = (type: ContentType, attributes: Frontmatter) => ({
   updateType: type === "updates" ? attributes.updateType || "note" : undefined,
 });
 
+// The frontmatter and the body of one file, a file no parser can read being named so its author can find it.
+function parse(path: string, raw: string) {
+  try {
+    return frontMatter<Frontmatter>(raw);
+  } catch (e) {
+    throw new RecordContractError(path, e instanceof Error ? e.message : String(e));
+  }
+}
+
+/**
+ * Reads one markdown file into the item it stands for.
+ *
+ * @param type - The collection the file belongs to.
+ * @param path - The file's path, which names its slug and names the file when it is broken.
+ * @param raw - The file's text.
+ *
+ * @returns The item, checked against the record's contract.
+ *
+ * @throws RecordContractError When the frontmatter cannot be parsed or cannot
+ *   produce a valid item, naming the file so the authoring bug is obvious.
+ */
+export function readSeedFile(type: ContentType, path: string, raw: string): AnyContentItem {
+  const { attributes, body } = parse(path, raw);
+  const slug = fileSlug(path);
+
+  const item = {
+    id: attributes.id || slug,
+    slug,
+    title: displayTitle(attributes),
+    // A frontmatter `slug:` (or `title:`) intentionally overrides the
+    // filename-derived value: published URLs depend on it.
+    ...attributes,
+    // The internal discriminator always wins over a frontmatter `type:`;
+    // posts carry their Seedling/Evergreen value in postType instead.
+    type,
+    tags: Array.isArray(attributes.tags) ? attributes.tags : [],
+    body: body || "",
+    ...subtypeFields(type, attributes),
+  };
+
+  // Checked here, where the offending file can still be named.
+  return validateSeedItem(item, type, path);
+}
+
 /**
  * Reads one collection out of the bundled markdown.
  *
@@ -185,38 +229,14 @@ const subtypeFields = (type: ContentType, attributes: Frontmatter) => ({
  * @returns Every item of that collection, checked and ordered. An unknown
  *   collection yields an empty list rather than an error.
  *
- * @throws RecordContractError When a committed file's frontmatter cannot produce
- *   a valid item, naming the file so the authoring bug is obvious.
+ * @throws RecordContractError When a committed file cannot be read into a valid
+ *   item, naming the file so the authoring bug is obvious.
  */
 export function loadInitialData(type: ContentType): AnyContentItem[] {
   const typeFiles = files[type];
   if (!typeFiles) return [];
 
-  const parsedItems: AnyContentItem[] = Object.entries(typeFiles).map(
-    ([path, content]) => {
-      const raw = String(content);
-      const { attributes, body } = frontMatter<Frontmatter>(raw);
-      const slug = fileSlug(path);
-
-      const item = {
-        id: attributes.id || slug,
-        slug,
-        title: displayTitle(attributes),
-        // A frontmatter `slug:` (or `title:`) intentionally overrides the
-        // filename-derived value: published URLs depend on it.
-        ...attributes,
-        // The internal discriminator always wins over a frontmatter `type:`;
-        // posts carry their Seedling/Evergreen value in postType instead.
-        type,
-        tags: Array.isArray(attributes.tags) ? attributes.tags : [],
-        body: body || "",
-        ...subtypeFields(type, attributes),
-      };
-
-      // Checked here, where the offending file can still be named.
-      return validateSeedItem(item, type, path);
-    }
-  );
+  const parsedItems = Object.entries(typeFiles).map(([path, content]) => readSeedFile(type, path, String(content)));
 
   // Nothing is ever left in arbitrary glob order: the owner's seeded policy
   // wins, the type's default stands otherwise, and pins lead either way.

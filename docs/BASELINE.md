@@ -38,7 +38,7 @@ its trigger disappears. A conditional file whose trigger is gone is clutter, not
 | `LICENSE` | Absent on purpose. This is a personal deployment; the app code inherits its MIT license from the upstream template, and the personal content in `src/content/` is all-rights-reserved, which no single license file could state honestly. |
 | `CHANGELOG.md` | Absent because nobody upgrades through releases of a personal deployment; the template's changelog lives upstream. |
 | `util_resources/` | The repository carries tracked assets. `readme/` holds the profile page's SVG art (hero, enter plate, ticker, footnote, each in dark and light), self-contained files with no external references, rebuilt deterministically by `npm run profile-art`. |
-| `.github/workflows/` | The site checks and deploys through GitHub Actions; `ci.yml` runs the check ladder on every push and never for a branch under `save/`, and `deploy.yml` publishes the site to Pages. |
+| `.github/workflows/` | The site checks and deploys through GitHub Actions; `ci.yml` runs the check ladder on every push and never for a branch under `save/`, and `deploy.yml` runs the suites on the record as pushed and publishes the site to Pages. |
 | `.env.example` | Anything reads a `.env`; nothing does today. |
 | `.codespellignore` | The spelling advisory names a real term of this project's domain. One word per line, the project's own list from adoption on and never recopied at re-alignment; the docs audit passes it to codespell when it exists. |
 | `edition/` | Absent, since this deployment publishes no edition; [EDITIONS.md](EDITIONS.md) governs one if it ever does. |

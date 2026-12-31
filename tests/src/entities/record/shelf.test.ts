@@ -119,25 +119,14 @@ describe("shelfFront", () => {
 });
 
 describe("per-shelf ordering", () => {
-  // This deployment seeds no ordering.json, so every shelf keeps its
-  // collection order while pins still lead.
-  it("shelves keep collection order with pins lifted while nothing is seeded", () => {
-    const [shelf] = buildShelves(
-      [],
-      [
-        media({ slug: "zeppelin", title: "Zeppelin", medium: "game", date: "2026-01" }),
-        media({ slug: "anvil", title: "Anvil", medium: "game", date: "2020-01" }),
-        media({ slug: "keep", title: "Keep", medium: "game", pin: 1 }),
-      ]
-    );
-    expect(shelf.items.map((i) => i.slug)).toEqual(["keep", "zeppelin", "anvil"]);
-  });
+  // A medium no record seeds an order for, so the suite holds whatever this one seeds.
+  const medium = "no such medium";
 
-  it("a shelf without a seeded policy keeps its collection order", () => {
+  it("a shelf without a seeded policy keeps its collection order, behind its pins", () => {
     const [shelf] = buildShelves(
       [],
-      [media({ slug: "z", medium: "film" }), media({ slug: "a", medium: "film" })]
+      [media({ slug: "z", medium }), media({ slug: "a", medium }), media({ slug: "keep", medium, pin: 1 })]
     );
-    expect(shelf.items.map((i) => i.slug)).toEqual(["z", "a"]);
+    expect(shelf.items.map((i) => i.slug)).toEqual(["keep", "z", "a"]);
   });
 });

@@ -31,6 +31,12 @@ jobs:
       - name: Install
         run: npm ci
 
+      # The suites read and draw every page with the record as it was pushed, so content a page cannot draw stops here
+      # and the site that is already published stays up. The demo's own suite is left out, because a deployment puts a
+      # record of its own in the demo's place.
+      - name: Test
+        run: npm test -- --exclude "tests/src/content/**"
+
       # Project pages live under /<repo>/. For a user/organization page
       # (repo named <user>.github.io) or a custom domain, set this to "/".
       - name: Build

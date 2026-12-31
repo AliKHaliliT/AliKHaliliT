@@ -12,7 +12,6 @@ What must stay true about this site, one row per claim, each bound to the holder
 | Nothing in product code prints to the console. | `eslint.config.js` "no-console" | impossible |
 | Colors come only from the token utilities, and no raw palette class ships. | `scripts/audit-docs.mjs` "raw palette class" | impossible |
 | No test opens a connection to a host beyond this machine. | `tests/setup.ts` "refused a connection" | impossible |
-| Every content folder loads as an array, and each populated one carries its items. | `tests/src/entities/record/seed.test.ts` "returns an array for every content folder, items for the populated ones" | listed cases |
 | No comment in the tree defers work with a marker. | `eslint.config.js` "no-warning-comments" | impossible |
 | No tracked text file carries an invisible character, a generated file apart. | `scripts/audit-docs.mjs` "checkInvisible" | impossible |
 | No tracked text file holds a byte outside UTF-8, a generated file apart. | `scripts/audit-docs.mjs` "checkEncoding" | impossible |
@@ -28,7 +27,10 @@ What must stay true about this site, one row per claim, each bound to the holder
 | A save moves no branch and changes neither the index nor a file of the tree it saves. | `scripts/save-work.mjs` "proveUntouched" | listed cases |
 | A save's branch that another hand has moved is never moved again by the session that made it. | `scripts/save-work.mjs` "proveOtherHands" | listed cases |
 | Work brought back on another machine is the work that was saved. | `scripts/save-work.mjs` "proveBroughtBack" | listed cases |
-| A committed markdown file whose frontmatter cannot make an item is refused with the file named. | `tests/src/entities/record/schema.test.ts` "names the markdown file when frontmatter cannot make an item" | listed cases |
+| A committed markdown file whose frontmatter cannot make an item is refused with the file named. | `tests/src/entities/record/seed.test.ts` "names the file whose frontmatter no parser can read" | listed cases |
+| Every markdown file in a collection's folder becomes an item of the site. | `tests/src/entities/record/seed.test.ts` "every markdown file of its folder is an item" | listed cases |
+| Nothing is published while a suite fails on the record that was pushed. | `.github/workflows/deploy.yml` "npm test" | impossible |
+| Every page is drawn from the committed record without an error, each entry's own page among them. | `tests/src/app/router.test.tsx` "is drawn at" | listed cases |
 | A saved copy that breaks the record's contract never reaches a page, and its key is named. | `tests/src/entities/record/store.test.ts` "falls back and names the key when the stored shape breaks the contract" | listed cases |
 | An experience entry names only known employment kinds, one or a list of them. | `tests/src/entities/record/schema.test.ts` "rejects a kind nobody defined" | listed cases |
 | A saved copy the deployment has moved past is dropped rather than shown. | `tests/src/entities/record/store.test.ts` "drops the override and serves the seed when the markdown changed underneath" | listed cases |

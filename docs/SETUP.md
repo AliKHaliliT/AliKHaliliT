@@ -53,8 +53,10 @@ The site is a static build: everything in `dist/` after `npm run build`.
 
 ### GitHub Actions (committed)
 
-The repo ships `.github/workflows/deploy.yml`: on every push to `main` it builds with
-`VITE_BASE_PATH=/<repo-name>/` and publishes `dist/` via the official Pages actions.
+The repo ships `.github/workflows/deploy.yml`: on every push to `main` it runs the suites on
+the record as pushed, builds with `VITE_BASE_PATH=/<repo-name>/`, and publishes `dist/` via the
+official Pages actions. A file some page cannot draw stops the run there. The log names the
+file, and the site that is already published stays up until a push mends it.
 One-time setup: repo **Settings → Pages → Source → GitHub Actions**.
 
 - **Project page** (`username.github.io/<repo>`): works out of the box; the base

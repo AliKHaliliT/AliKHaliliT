@@ -27,8 +27,6 @@ describe("buildPortfolioSnapshot", () => {
     for (const type of PORTFOLIO_CONTENT_TYPES) {
       expect(Array.isArray(snap.content[type]), `content.${type}`).toBe(true);
     }
-    // Seed markdown guarantees at least some experience entries.
-    expect(snap.content.experience!.length).toBeGreaterThan(0);
   });
 
   it("round-trips through the file format with the contract fields intact", () => {

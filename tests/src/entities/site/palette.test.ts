@@ -33,20 +33,12 @@ describe("palette presets", () => {
 });
 
 describe("seed palette (src/content/settings/palette.json)", () => {
-  it("defines every token as 6-digit hex in both modes", () => {
+  it("defines every token as a hex color in both modes, whoever's palette it is", () => {
     for (const mode of ["light", "dark"] as const) {
       for (const { key } of TOKEN_GUIDE) {
-        expect(SEED_PALETTE[mode][key], `seed.${mode}.${key}`).toMatch(HEX);
+        expect(String(SEED_PALETTE[mode][key]), `palette.json, ${mode}.${key}`).toMatch(/^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i);
       }
     }
-  });
-
-  it("matches the preset it claims to be based on (when not custom)", () => {
-    if (SEED_PALETTE.basedOn === "custom") return;
-    const preset = getPreset(SEED_PALETTE.basedOn);
-    expect(preset, `seed.basedOn "${SEED_PALETTE.basedOn}" must name a preset`).toBeDefined();
-    expect(SEED_PALETTE.light).toEqual(preset!.light);
-    expect(SEED_PALETTE.dark).toEqual(preset!.dark);
   });
 
   it("round-trips through the export format", () => {
