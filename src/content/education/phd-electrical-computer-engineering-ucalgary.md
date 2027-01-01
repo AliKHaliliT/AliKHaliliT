@@ -16,4 +16,6 @@ Researching at the UbiSensing & AI Lab under the supervision of Dr. Sara Saeedi.
 ### Coursework
 
 - **GeoSpatial AI (ENSF 619)** · Spring 2026, completed: geospatial machine learning and AI for spatial data.
-- **Software Fairness and Software Engineering for Responsible AI** · Fall 2026 (upcoming).
+- **Software Fairness and Software Engineering for Responsible AI (ENSF 619)** · Fall 2026, completed.
+- **Professional Development I (ENGG 601)** · Fall 2026.
+- **Professional Development II (ENGG 603)** · Winter 2027.

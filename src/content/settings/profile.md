@@ -31,7 +31,7 @@ skills: |
   Embedded & Robotics: IoT, Microcontrollers, Edge Computing, ROS2
   CAD & Simulation: Ansys, SOLIDWORKS
 now: |
-  Settling into the PhD at the UbiSensing & AI Lab at the University of Calgary, and finishing VITA, the personal OS this site runs on.
+  Getting my life together :))))))
 uses: ""
 ---
 
