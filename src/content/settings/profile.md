@@ -33,4 +33,4 @@ skills: |
 uses: ""
 ---
 
-The duct-tape-and-five-minutes kind of engineer, or at least working on it: one bug, one broken system, one late-night debug session at a time.
+Give me five minutes and some duct tape.
