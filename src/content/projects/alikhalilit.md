@@ -9,4 +9,4 @@ tags:
   - GitHub
 ---
 
-The special repository that powers my GitHub profile page, serving as my public info page on github.com. Its README is currently being reworked, with a new design for the page in progress.
+The special repository behind my GitHub profile page. Its README is an animated archive wall in pixel tags, drawn as SVG by a script in the repository, with a dark and a light version, and it opens onto this website, whose source lives in the same repository.
