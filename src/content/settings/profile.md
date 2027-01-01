@@ -30,8 +30,6 @@ skills: |
   Cloud & Infrastructure: AWS, Docker, CI/CD, Infrastructure as Code
   Embedded & Robotics: IoT, Microcontrollers, Edge Computing, ROS2
   CAD & Simulation: Ansys, SOLIDWORKS
-now: |
-  Getting my life together :))))))
 uses: ""
 ---
 

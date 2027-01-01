@@ -49,7 +49,6 @@ skills: |
   Frameworks: React, FastAPI
   Tools: Docker, Git, AWS
 # Long-form sections
-now: "" # legacy, not displayed: the Home Now chapter reads from `updates`
 uses: "" # Markdown, optional: setup and workflow notes, shown at the end of /skills
 ---
 ```

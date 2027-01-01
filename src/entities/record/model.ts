@@ -296,7 +296,6 @@ export interface UserSettings extends BaseContent {
   availability?: string;
   workMode?: string;
   declaration?: string;
-  now?: string;
   uses?: string;
 }
 
