@@ -1047,6 +1047,59 @@ function checkEncoding() {
 }
 checkEncoding();
 
+/** Each file or folder that meets another once capitals are put aside, by the one it meets; nothing below such a folder is named beside it. */
+function capitalTwins(paths) {
+  const held = new Map();
+  const twins = new Map();
+  for (const path of paths) {
+    let name = "";
+    for (const part of path.split("/")) {
+      name = name === "" ? part : `${name}/${part}`;
+      const first = held.get(name.toLowerCase()) ?? name;
+      held.set(name.toLowerCase(), first);
+      if (first !== name) {
+        twins.set(name, first);
+        break;
+      }
+    }
+  }
+  return twins;
+}
+
+// What an import leaves off a module's name. A folder is a module too where it holds an index, and a suite is none, since nothing imports it.
+const MODULE_ENDING = /(?:\.d)?\.[cm]?[jt]sx?$/;
+
+/** The name a tracked file is imported by, without the ending an import leaves off, a folder's where it is the folder's index, or the empty string. */
+function moduleName(path) {
+  const name = path.replace(MODULE_ENDING, "");
+  return name === path || name.endsWith(".test") ? "" : name.replace(/\/index$/, "");
+}
+
+/** Each module that meets another once endings and capitals are put aside, as its file and the file it meets. */
+function moduleTwins(paths) {
+  const held = new Map();
+  return paths.filter(moduleName).flatMap((path) => {
+    const name = moduleName(path);
+    const key = name.toLowerCase();
+    const first = held.get(key) ?? { name, path };
+    held.set(key, first);
+    return first.name === name ? [] : [[path, first.path]];
+  });
+}
+
+// No two tracked names differ in capitals alone, and no two modules of a folder do once the endings an import leaves
+// off are put aside, because Linux, where the workflow runs, keeps them apart and Windows and macOS do not.
+function checkCapitals() {
+  const paths = ownFiles();
+  const twins = capitalTwins(paths);
+  for (const [twin, first] of twins) problems.push(`${twin}: ${first} differs from it in capitals alone, and Windows and macOS take the two for one; rename one of them`);
+  const named = (path) => [...twins.keys()].some((twin) => path === twin || path.startsWith(`${twin}/`));
+  for (const [twin, first] of moduleTwins(paths)) {
+    if (!named(twin)) problems.push(`${twin}: ${first} is the same module once capitals are put aside, and Windows and macOS import one for the other; rename one of them`);
+  }
+}
+checkCapitals();
+
 // Every relative link in a record of the project's own resolves; the inherited folder is checked where it was written.
 function checkRecordLinks() {
   const docsRoot = join(ROOT, "docs");

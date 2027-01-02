@@ -84,8 +84,8 @@ jobs:
           echo "35a2cc9f88c35bf31bd7b39466a2ef7b14ac7494e668a7771cf79b65a82f2b86  docs/LIVING.md" | sha256sum -c -
           echo "c584e14aa409e363598529b2124c8eb3316b3d41ac44c8b2f30822bfef1fb0d3  docs/RECORDS.md" | sha256sum -c -
           echo "cecf65886db183e92e90064eec53c91f9f78161ea803492ff352d436a323d5d9  docs/PROSE.md" | sha256sum -c -
-          echo "5219c7ea79593b37536aaff5a693fe06f4fd018e919d529de4548ff1906b1003  scripts/audit-docs.mjs" | sha256sum -c -
-          echo "36101a4c641d2ff2bffe7964f66c365ecb77017eea4090b69fdca9c17bcbe25f  scripts/audit-docs-selftest.mjs" | sha256sum -c -
+          echo "4d97d129b85a6555d6e5b3cc90326a3f0a1b459e3720904073f0f5ad26b5da93  scripts/audit-docs.mjs" | sha256sum -c -
+          echo "0bbd0b0629d73339c6b73523fb8b10a676d3a3bcdce00187c04400dee8a0c37c  scripts/audit-docs-selftest.mjs" | sha256sum -c -
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
         with:
           node-version: "24"

@@ -1845,6 +1845,64 @@ function provePlantedProject() {
   }
 }
 
+// Tracked names of a made-up project, each row a name and the one it is named with, or null where it meets none: the
+// plain twins first, a file, a folder named once for all below it and letters past the plain ones, then the modules
+// that meet once the ending an import leaves off is put aside, in each of its shapes and through a folder's index,
+// and then names that only look alike.
+const CAPITAL_ROWS = [
+  ["src/whole/Page.tsx", null],
+  ["src/whole/page.tsx", ["src/whole/Page.tsx", "file"]],
+  ["src/Shell/index.ts", null],
+  ["src/Shell/two.ts", null],
+  ["src/shell/index.ts", ["src/Shell", "folder"]],
+  ["src/shell/three.ts", null],
+  ["src/words/\u00c9t\u00e9.css", null],
+  ["src/words/\u00e9t\u00e9.css", ["src/words/\u00c9t\u00e9.css", "file"]],
+  ["src/pair/Rules.tsx", null],
+  ["src/pair/rules.ts", ["src/pair/Rules.tsx", "module"]],
+  ["src/pair/Typed.ts", null],
+  ["src/pair/typed.d.ts", ["src/pair/Typed.ts", "module"]],
+  ["src/pair/Plain.jsx", null],
+  ["src/pair/plain.mjs", ["src/pair/Plain.jsx", "module"]],
+  ["src/pair/Older.cts", null],
+  ["src/pair/older.js", ["src/pair/Older.cts", "module"]],
+  ["src/pair/Panel.tsx", null],
+  ["src/pair/panel/index.ts", ["src/pair/Panel.tsx", "module"]],
+  ["src/calm/Readme", null],
+  ["src/calm/Tint.ts.css", null],
+  ["src/calm/indexed/Up.ts", null],
+  ["src/calm/readme.ts", null],
+  ["src/calm/tint.css.ts", null],
+  ["src/calmed/up.tsx", null],
+  ["src/calm/Rules.test.tsx", null],
+  ["src/calm/rules.test.ts", null],
+  ["src/calm/Theme.tsx", null],
+  ["src/calm/theme.css", null],
+  ["src/calm/Same.ts", null],
+  ["src/calm/Same.tsx", null],
+  ["src/calm/View.tsx", null],
+  ["src/calm/view/part.ts", null],
+  ["src/calm/Ruled.ts", null],
+  ["src/calmer/ruled.tsx", null],
+];
+
+/**
+ * Each tracked name that meets another once capitals are put aside is named with the one it meets, as a file or a
+ * folder or as the module an import would take for it, each once, and no name that only looks like one is. The names
+ * go into the index one by one, since a system that keeps one of two such names cannot hold both on the disk.
+ */
+function proveCapitals() {
+  const words = { file: "differs from it in capitals alone", folder: "differs from it in capitals alone", module: "is the same module once capitals are put aside" };
+  const ready = (tree) => {
+    fixtureGit(tree, "init", "-q", ".");
+    fixtureGit(tree, "-c", "core.ignorecase=false", "-c", "core.autocrlf=false", "update-index", "--add", "--", ...CAPITAL_ROWS.map(([path]) => path));
+  };
+  const { lines } = madeUp(Object.fromEntries(CAPITAL_ROWS.map(([path]) => [path, ""])), { ready });
+  const said = saidOf(lines).findings.filter((line) => line.includes("once capitals are put aside") || line.includes("in capitals alone")).map((line) => line.split(",")[0]).sort();
+  const due = CAPITAL_ROWS.flatMap(([path, met]) => (met === null ? [] : [`${met[1] === "folder" ? dirname(path) : path}: ${met[0]} ${words[met[1]]}`])).sort();
+  if (said.join("\n") !== due.join("\n")) wrong(`of names that meet once capitals are put aside the audit said ${JSON.stringify(said)}, where ${JSON.stringify(due)} was due`);
+}
+
 /** What git answers to one question in a tree of a proof's own making; a refusal stops the proof in git's own words. */
 function fixtureSaid(tree, ...args) {
   const done = spawnSync("git", args, { cwd: tree, encoding: "utf-8", env: fixtureEnv() });
@@ -2761,7 +2819,7 @@ if (baseline.length > 0) {
   process.exit(1);
 }
 // The proofs that cost least stand first, so a run asked for the first that fails finds it soon.
-const unproven = runProofs([proveRefusalWords, proveKeptRefusal, proveProofCount, proveUnrunProofs, proveLandedChoice, proveRefusedBranch, proveNoRemoteReport, proveRefusedIndex, provePlantRoundTrip, proveSpellingRuns, proveAnchors, proveDocumentPoints, proveSplicePoints, proveBranchEdges, proveLinkedPath, proveWorkflowNames, proveUnlandedAdvice, proveQueueAge, proveRedExit, provePlantedProject, proveCleanProject, proveTreePlants, proveDeclaredFloor, proveLedgerTable, proveRecordHistory, proveStateSchema, proveUpstreamSchema, proveAlignment], process.argv.includes("--first"));
+const unproven = runProofs([proveRefusalWords, proveKeptRefusal, proveProofCount, proveUnrunProofs, proveLandedChoice, proveRefusedBranch, proveNoRemoteReport, proveRefusedIndex, provePlantRoundTrip, proveSpellingRuns, proveAnchors, proveDocumentPoints, proveCapitals, proveSplicePoints, proveBranchEdges, proveLinkedPath, proveWorkflowNames, proveUnlandedAdvice, proveQueueAge, proveRedExit, provePlantedProject, proveCleanProject, proveTreePlants, proveDeclaredFloor, proveLedgerTable, proveRecordHistory, proveStateSchema, proveUpstreamSchema, proveAlignment], process.argv.includes("--first"));
 // A proof this file defines and nothing runs proves nothing and says nothing, so each one is named here and
 // counted with the rules that did not fire.
 for (const name of unrunProofs(readFileSync(fileURLToPath(import.meta.url), "utf-8"))) wrong(`${name} is defined and nothing runs it; a proof stands on the selftest's list or is called by a proof that stands on it`);
